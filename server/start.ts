@@ -7,7 +7,8 @@
 // Что делает каркас — ровно то, что делал `Bun.serve` в `server.ts` до GCY1.7 (было `:2894-2999`):
 //   * `Bun.serve` на `127.0.0.1` (AR1.1, AR-D1: только loopback — весь доступ к файлам машины безопасен
 //     лишь за ним), порт и idleTimeout — от хоста (у MindWave idleTimeout 0 — починка F-0026, замок T-42);
-//   * `fetch`: upgrade `/ws/ui` (данные сокета `{ kind: "ui", clientIp }`) → админ-ручки
+//   * `fetch`: (с OG1.1, F-0105) охранник Host/Origin — чужая страница или чужое имя хоста → 403 →
+//     upgrade `/ws/ui` (данные сокета `{ kind: "ui", clientIp }`) → админ-ручки
 //     `/api/admin/bun-actions*` → HTTP-обработчики модулей ПО ПОРЯДКУ списка (первый не-`null` ответ
 //     выигрывает) → хвост `/api/*`: JSON 404 «API route not found» (с GCY3.6) → статика. Админ-ручки
 //     раньше модулей: до GCY3.6 общий хвост «нет такой /api-ручки — 404» стоял у хоста (у MindWave —
@@ -29,6 +30,7 @@ import type { Server, ServerWebSocket, WebSocketHandler } from "bun"
 
 import { createAdminBunActions, type AdminBunActions, type AdminBunActionsConfig } from "./admin"
 import { errorResponse } from "./http"
+import { foreignRequestRefusal } from "./loopback"
 import { createShutdownChain, registerShutdownHandlers, type ModuleDisposer, type ShutdownChain } from "./shutdown"
 import { createStaticHandler } from "./static"
 import { uiEchoAckFor } from "./ui-echo"
@@ -89,12 +91,25 @@ export interface HostFetchParts {
   readonly admin: Pick<AdminBunActions, "handleRequest">
   readonly modules: readonly HostServerModule[]
   readonly serveStatic: (aPathname: string) => Promise<Response>
+  /** Строка в вывод сервера на отказ охранника (OG1.1); по умолчанию `console.warn`. */
+  readonly log?: (aLine: string) => void
 }
 
 /** `fetch` сервера хоста; отдельно от `Bun.serve`, чтобы его порядок проверялся без сокетов. */
 export const createHostFetch = (aParts: HostFetchParts) => {
+  const log = aParts.log ?? ((aLine: string) => console.warn(aLine))
   return async (aRequest: Request, aServer: HostServerInstance): Promise<Response | undefined> => {
     const url = new URL(aRequest.url)
+
+    // OG1.1 (план origin-guard, OG-D3, F-0105): охранник Host/Origin — ПЕРВЫМ, до upgrade `/ws/ui`,
+    // админ-ручек, модулей и статики: чужая страница не получает ни сокета, ни ответа, ни побочного
+    // действия «простого» POST. Каждый отказ — одна строка в выводе, чтобы «не подключается» было
+    // видно (правило и его причины — `foreignRequestRefusal`, ./loopback.ts).
+    const refusal = foreignRequestRefusal(aRequest)
+    if (refusal !== null) {
+      log(`[origin-guard] refused ${aRequest.method} ${url.pathname}: ${refusal.header} ${JSON.stringify(refusal.value)} is not loopback`)
+      return errorResponse(403, refusal.message)
+    }
 
     if (url.pathname === UI_WS_PATH) {
       const ok = aServer.upgrade(aRequest, {

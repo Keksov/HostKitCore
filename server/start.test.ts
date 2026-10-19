@@ -128,6 +128,90 @@ describe("createHostFetch — порядок", () => {
   })
 })
 
+// OG1.1 (origin-guard, OG-D2/OG-D3, F-0105): охранник — ПЕРВЫЙ шаг fetch, до upgrade /ws/ui, админ-ручек,
+// модулей и статики. Чужой Host (DNS-подмена имени) или чужой Origin (страница другого сайта) → 403
+// формы errorResponse и одна строка в выводе; loopback-имя на любом порту и запрос без Origin проходят.
+describe("createHostFetch — охранник Origin/Host (F-0105)", () => {
+  const ENTRY_PATHS = ["/api/audio/editor", "/api/admin/bun-actions", "/index.html", "/ws/ui"] as const
+
+  const guarded = () => {
+    const calls: string[] = []
+    const lines: string[] = []
+    const fetch = createHostFetch({
+      admin: { handleRequest: async () => { calls.push("admin"); return null } },
+      modules: [{ name: "m", fetch: (aRequest) => { calls.push("m"); return new URL(aRequest.url).pathname.startsWith("/api") ? new Response("M") : null } }],
+      serveStatic: async () => { calls.push("static"); return new Response("S") },
+      log: (aLine) => lines.push(aLine),
+    })
+    return { fetch, calls, lines }
+  }
+
+  const withHeaders = (aPath: string, aHeaders: Record<string, string>): Request =>
+    new Request(`http://127.0.0.1:3391${aPath}`, { headers: aHeaders })
+
+  const expectRefused = async (aHeaders: Record<string, string>, aError: string): Promise<void> => {
+    for (const path of ENTRY_PATHS) {
+      const { fetch, calls, lines } = guarded()
+      const { server, log } = fakeServer()
+      const response = (await fetch(withHeaders(path, aHeaders), server)) as Response | undefined
+      const label = `${JSON.stringify(aHeaders)} ${path}`
+      expect(`${label}: ${response?.status}`).toBe(`${label}: 403`)
+      expect(response?.headers.get("content-type")).toBe("application/json; charset=utf-8")
+      expect(await response?.json()).toEqual({ error: aError })
+      expect({ label, calls, upgrades: log.upgrades }).toEqual({ label, calls: [], upgrades: [] })
+      expect({ label, lines: lines.length }).toEqual({ label, lines: 1 })
+      expect(lines[0]).toContain("[origin-guard]")
+      expect(lines[0]).toContain(path)
+    }
+  }
+
+  test("чужой Origin на /api, админ-ручке, статике и /ws/ui → 403, ничего дальше не вызвано", async () => {
+    await expectRefused({ origin: "http://evil.test" }, "Request from a foreign page refused")
+    await expectRefused({ origin: "https://example.com:3391" }, "Request from a foreign page refused")
+  })
+
+  test("Origin null, неразбираемый и 127.0.0.1.example.com — чужие", async () => {
+    for (const origin of ["null", "not a url", "http://127.0.0.1.example.com:3391", "http://localhost.evil.test"]) {
+      await expectRefused({ origin }, "Request from a foreign page refused")
+    }
+  })
+
+  test("чужое имя хоста (DNS-подмена) → 403 и без Origin", async () => {
+    for (const host of ["evil.test:3391", "rebind.test", "127.0.0.1.nip.io:3391", "evil@127.0.0.1:3391", "MYPC:3300"]) {
+      await expectRefused({ host }, "Request to a foreign host name refused")
+    }
+    await expectRefused({ host: "evil.test:3391", origin: "http://localhost:9000" }, "Request to a foreign host name refused")
+  })
+
+  test("loopback-Origin на любом порту и запрос без Origin проходят на всех входах", async () => {
+    const passing: Record<string, string>[] = [
+      {},
+      { origin: "http://localhost:9000" },
+      { origin: "http://127.0.0.1:3391" },
+      { origin: "http://[::1]:3300" },
+      { origin: "http://127.0.0.2:1" },
+      { host: "localhost:9000", origin: "http://localhost:9000" },
+      { host: "127.0.0.1" },
+      { host: "[::1]:3300" },
+      { host: "LOCALHOST:3300" },
+    ]
+    for (const headers of passing) {
+      for (const path of ENTRY_PATHS) {
+        const { fetch, lines } = guarded()
+        const { server, log } = fakeServer()
+        const response = await fetch(withHeaders(path, headers), server)
+        const label = `${JSON.stringify(headers)} ${path}`
+        if (path === "/ws/ui") {
+          expect({ label, response, upgrades: log.upgrades.length }).toEqual({ label, response: undefined, upgrades: 1 })
+        } else {
+          expect(`${label}: ${(response as Response).status}`).toBe(`${label}: 200`)
+        }
+        expect({ label, lines }).toEqual({ label, lines: [] })
+      }
+    }
+  })
+})
+
 describe("createHostWebSocket", () => {
   const socket = (aLog: string[]): HostSocket =>
     ({ data: { kind: "ui", clientIp: "127.0.0.1" }, subscribe: (aTopic: string) => aLog.push(`subscribe ${aTopic}`) }) as unknown as HostSocket
