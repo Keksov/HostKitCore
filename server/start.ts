@@ -161,8 +161,16 @@ const parseForClaims = (aText: string): unknown => {
   }
 }
 
+/**
+ * ws-обработчик каркаса: `open`, `message` и `close` у него есть ВСЕГДА. Тип говорит это сам, потому что
+ * `WebSocketHandler` из bun-types 1.4 объявляет `message` необязательным, и без этого вызов
+ * `handler.message(...)` в тестах каркаса и хоста не проходил бы typecheck.
+ */
+export type HostWebSocketHandler = WebSocketHandler<HostSocketData> &
+  Required<Pick<WebSocketHandler<HostSocketData>, "open" | "message" | "close">>
+
 /** ws-обработчик сервера хоста: подписка на тему оболочки и раздача модулям по заявкам. */
-export const createHostWebSocket = (aModules: readonly HostServerModule[]): WebSocketHandler<HostSocketData> => {
+export const createHostWebSocket = (aModules: readonly HostServerModule[]): HostWebSocketHandler => {
   return {
     open(aSocket) {
       aSocket.subscribe(UI_WS_TOPIC)
