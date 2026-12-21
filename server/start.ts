@@ -23,7 +23,11 @@
 //     незаявленное (и битый JSON — его не заявляет никто) — `message` каждого модуля БЕЗ заявки
 //     (у MindWave это его диспетчер: `invalid-json`, `invalid-message`, свои типы); ждём всех;
 //     `close` — модулям по порядку;
-//   * цепочка останова (`shutdown.ts`): SIGINT/SIGTERM/beforeExit — сразу после `Bun.serve`, как было.
+//   * цепочка останова (`shutdown.ts`): SIGINT/SIGTERM/beforeExit — сразу после `Bun.serve`, как было;
+//   * (LRL2.2, LRL-D9) процесс сервера — класс «выше обычного» до `Bun.serve` (`./process-priority.ts`; дети его не
+//     наследуют — рендеры и движки остаются обычными; отказ ОС сервер не роняет);
+//   * (LRL2.2, LRL-D11) ловушка стоянки цикла событий (`./loop-stall-trap.ts`): встал больше чем на секунду — строка в
+//     `loop-stall.log` каталога диагностики хоста.
 // Возвращает тот же объект `Bun.Server`, что отдал `Bun.serve`, — хосту он нужен для `publish`.
 
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun"
@@ -31,6 +35,8 @@ import type { Server, ServerWebSocket, WebSocketHandler } from "bun"
 import { createAdminBunActions, type AdminBunActions, type AdminBunActionsConfig } from "./admin"
 import { errorResponse } from "./http"
 import { foreignRequestRefusal } from "./loopback"
+import { startLoopStallTrap } from "./loop-stall-trap"
+import { raiseServerPriority } from "./process-priority"
 import { createShutdownChain, registerShutdownHandlers, type ModuleDisposer, type ShutdownChain } from "./shutdown"
 import { createStaticHandler } from "./static"
 import { uiEchoAckFor } from "./ui-echo"
@@ -78,6 +84,8 @@ export interface HostServerConfig {
   readonly idleTimeout: number
   /** Каталог собранного UI (абсолютный). */
   readonly publicDir: string
+  /** Каталог диагностики хоста (абсолютный; его `server/var`): туда пишет ловушка стоянки цикла событий (LRL-D11). */
+  readonly diagnosticsDir: string
   readonly admin: AdminBunActionsConfig
   readonly modules: readonly HostServerModule[]
 }
@@ -215,6 +223,7 @@ export const createHostWebSocket = (aModules: readonly HostServerModule[]): Host
 }
 
 export const startHostServer = (aConfig: HostServerConfig): HostServer => {
+  raiseServerPriority()
   const shutdown = createShutdownChain(
     aConfig.modules.flatMap((aModule) => (aModule.dispose === undefined ? [] : [aModule.dispose])),
   )
@@ -232,6 +241,7 @@ export const startHostServer = (aConfig: HostServerConfig): HostServer => {
   })
 
   registerShutdownHandlers(shutdown)
+  startLoopStallTrap(aConfig.diagnosticsDir)
 
   return { server, shutdown }
 }
