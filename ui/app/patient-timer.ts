@@ -27,9 +27,13 @@ export function cpuBusyMs(): number {
   return busyTotalMs
 }
 
-/** Завести срок `aMs`; возвращает снятие. `aFn` зовётся один раз. */
-export function startPatientTimer(aFn: () => void, aMs: number): () => void {
+/**
+ * Завести срок `aMs`; возвращает снятие. `aFn` зовётся один раз. `aOnHeld` — тоже не больше раза: обычный срок вышел,
+ * но процессора не хватало, и ожидание продлено (тому, кто хочет сказать об этом человеку).
+ */
+export function startPatientTimer(aFn: () => void, aMs: number, aOnHeld?: () => void): () => void {
   let forgivenMs = busyTotalMs
+  let held = false
   let handle: ReturnType<typeof setTimeout> | null = null
 
   const arm = (aDelayMs: number): void => {
@@ -40,6 +44,10 @@ export function startPatientTimer(aFn: () => void, aMs: number): () => void {
       if (owedMs > 0) {
         forgivenMs += owedMs
         arm(owedMs)
+        if (!held) {
+          held = true
+          aOnHeld?.()
+        }
       } else if (performance.now() - dueAt > LATE_WAKE_MS) {
         arm(LATE_WAKE_MS)
       } else {

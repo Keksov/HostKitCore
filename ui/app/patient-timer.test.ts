@@ -49,22 +49,25 @@ const run = (aSeconds: number, aBusy: boolean): void => {
 
 const start = (aMs: number) => {
   const fired: number[] = []
-  const cancel = startPatientTimer(() => fired.push(at), aMs)
-  return { fired, cancel }
+  const held: number[] = []
+  const cancel = startPatientTimer(() => fired.push(at), aMs, () => held.push(at))
+  return { fired, held, cancel }
 }
 
 describe('LAD2.1: терпеливый таймер', () => {
   test('сервер молчит — срок обычный, один раз', () => {
-    const { fired } = start(10_000)
+    const { fired, held } = start(10_000)
     run(60, false)
     expect(fired).toEqual([10_000])
+    expect(held).toEqual([])
   })
 
   test('процессора не было 40 с — срок досчитан после них', () => {
-    const { fired } = start(10_000)
+    const { fired, held } = start(10_000)
     run(5, false)
     run(40, true)
     expect(fired).toEqual([])
+    expect(held).toEqual([10_000]) // обычный срок вышел — сказано один раз
     run(60, false)
     expect(fired).toEqual([50_000])
   })
