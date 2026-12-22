@@ -6,7 +6,7 @@
 //   cd HostKitCore && bun test
 import { describe, expect, test } from 'bun:test'
 
-import { installFastClock } from '../app/fast-clock.testing'
+import { FAST_CLOCK_TEST_MS, installFastClock } from '../app/fast-clock.testing'
 import { createParentLiveness, createPendingPanelRequests } from './use-panel-bridge'
 
 /** A hand-driven clock: the timeout fires exactly when the test says so, never by wall time. */
@@ -133,7 +133,7 @@ describe('LAD2.5: the bridge is patient while the machine has no free processor'
     } finally {
       clock.restore()
     }
-  })
+  }, FAST_CLOCK_TEST_MS)
 
   test('the heartbeat is silent for 30 s of starvation: the window stays; silent on a free machine: it closes', async () => {
     const clock = installFastClock()
@@ -149,7 +149,7 @@ describe('LAD2.5: the bridge is patient while the machine has no free processor'
     } finally {
       clock.restore()
     }
-  })
+  }, FAST_CLOCK_TEST_MS)
 
   test('silence and goodbye keep their numbers; a hello after goodbye re-adopts; a tab opened by hand is left alone', () => {
     let at = 0

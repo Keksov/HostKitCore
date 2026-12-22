@@ -16,7 +16,7 @@
 // без живых (часы погашены эхо-ответом; события `close` фейк не шлёт — переподключения не заводится).
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { installFastClock } from '../app/fast-clock.testing'
+import { FAST_CLOCK_TEST_MS, installFastClock } from '../app/fast-clock.testing'
 import { cpuBusyMs } from '../app/patient-timer'
 
 type WsModule = typeof import('./ws')
@@ -275,11 +275,11 @@ describe('ws transport (LAD2.5): the liveness clock is patient', () => {
       expect(FakeWebSocket.instances.length).toBe(1)
 
       socket.receive({ type: 'ui_echo_ack', requestId: socket.sent[1]!['requestId'] })
-      expect(liveTimers.size).toBe(0)
+      expect(clock.pending()).toBe(0)
     } finally {
       clock.restore()
     }
-  })
+  }, FAST_CLOCK_TEST_MS)
 
   test('a dead channel says nothing about the processor: it is dropped in the usual time', async () => {
     const clock = installFastClock({ date: true })
@@ -295,5 +295,5 @@ describe('ws transport (LAD2.5): the liveness clock is patient', () => {
     } finally {
       clock.restore()
     }
-  })
+  }, FAST_CLOCK_TEST_MS)
 })
