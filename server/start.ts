@@ -27,12 +27,15 @@
 //   * (LRL2.2, LRL-D9) процесс сервера — класс «выше обычного» до `Bun.serve` (`./process-priority.ts`; дети его не
 //     наследуют — рендеры и движки остаются обычными; отказ ОС сервер не роняет);
 //   * (LRL2.2, LRL-D11) ловушка стоянки цикла событий (`./loop-stall-trap.ts`): встал больше чем на секунду — строка в
-//     `loop-stall.log` каталога диагностики хоста.
+//     `loop-stall.log` каталога диагностики хоста;
+//   * (LAD2.1, LAD-D8) сторож простоя (`./cpu-idle-watch.ts`): секунда без свободного процессора — сообщение `ui_cpu_busy`
+//     на тему `"ui"`; транспорт страницы принимает его сам, модулям оно не показывается.
 // Возвращает тот же объект `Bun.Server`, что отдал `Bun.serve`, — хосту он нужен для `publish`.
 
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun"
 
 import { createAdminBunActions, type AdminBunActions, type AdminBunActionsConfig } from "./admin"
+import { startCpuIdleWatch } from "./cpu-idle-watch"
 import { errorResponse } from "./http"
 import { foreignRequestRefusal } from "./loopback"
 import { startLoopStallTrap } from "./loop-stall-trap"
@@ -242,6 +245,7 @@ export const startHostServer = (aConfig: HostServerConfig): HostServer => {
 
   registerShutdownHandlers(shutdown)
   startLoopStallTrap(aConfig.diagnosticsDir)
+  startCpuIdleWatch((aEvent) => server.publish(UI_WS_TOPIC, JSON.stringify(aEvent)))
 
   return { server, shutdown }
 }

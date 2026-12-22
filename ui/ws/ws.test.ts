@@ -16,6 +16,8 @@
 // без живых (часы погашены эхо-ответом; события `close` фейк не шлёт — переподключения не заводится).
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import { cpuBusyMs } from '../app/patient-timer'
+
 type WsModule = typeof import('./ws')
 
 type Listener = (event: unknown) => void
@@ -233,5 +235,26 @@ describe('ws transport: dispatch', () => {
 
     socket.receive({ type: 'any' })
     expect(calls).toEqual(['first', 'second'])
+  })
+})
+
+describe('ws transport (LAD2.1): ui_cpu_busy feeds the patient timers', () => {
+  test('the shell message is counted and reaches neither handlers nor channels', async () => {
+    const transport = await freshTransport()
+    const seen: string[] = []
+    transport.registerHandler((event) => {
+      seen.push(event.type)
+      return true
+    })
+    const socket = connect(transport)
+    const before = cpuBusyMs()
+
+    socket.receive({ type: 'ui_cpu_busy', ms: 1_001 })
+    expect(cpuBusyMs() - before).toBe(1_001)
+    expect(seen).toEqual([])
+
+    socket.receive({ type: 'ui_cpu_busy' })
+    expect(cpuBusyMs() - before).toBe(1_001)
+    expect(liveTimers.size).toBe(0)
   })
 })

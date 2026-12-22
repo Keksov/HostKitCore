@@ -1,6 +1,8 @@
 import { ref, type Ref } from 'vue'
 
+import type { UiCpuBusy } from '../../server/ui-cpu-busy'
 import type { UiEchoRequest } from '../../server/ui-echo'
+import { noteCpuBusy } from '../app/patient-timer'
 
 // ── GCY1.4 (план gnauralcity, GCY-D29/GCY-D2): ТРАНСПОРТ ОБОЛОЧКИ, БЕЗ ЗНАНИЯ ПРОТОКОЛОВ МОДУЛЕЙ ──────
 //
@@ -446,6 +448,11 @@ function connect(): void {
         }
         // Дальше не пускаем: потребителей у `ui_echo_ack` нет — это служебное эхо живости канала, а
         // не событие продукта.
+        return
+      }
+      // LAD2.1 (LAD-D8): на машине не было свободного процессора — терпеливым таймерам страницы. Тоже служебное.
+      if (type === 'ui_cpu_busy') {
+        noteCpuBusy((parsed as UiCpuBusy).ms)
         return
       }
       // GCY1.4: префиксные каналы, зарегистрированные модулями (до GCY1.4 здесь был один зашитый
