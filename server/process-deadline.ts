@@ -7,6 +7,7 @@
 //     уже прийти, и судить его нечем;
 //   * иначе — считается целиком. Нет данных о процессоре — тоже: прежние обычные часы.
 
+import { createNoIdleProbe } from "./cpu-idle-watch"
 import { cpuWaiters, type CpuWaiters } from "./process-cpu-wait"
 
 /** Шаг часов: раз в столько спрашивается, ждёт ли процесс процессор. */
@@ -23,6 +24,8 @@ export interface ProcessDeadlineOptions {
   readonly onExpired: () => void
   /** Источник «кто ждёт процессор» (тесты); по умолчанию настоящий. */
   readonly waiters?: CpuWaiters
+  /** Свой ответ «за прошедший шаг не хватало процессора» — вместо вопроса о процессе (`deviceProcessStarved`). */
+  readonly starved?: () => boolean
   readonly now?: () => number
   readonly setTimer?: (aFn: () => void, aMs: number) => unknown
   readonly clearTimer?: (aHandle: unknown) => void
@@ -42,7 +45,7 @@ export const startProcessDeadline = (aOptions: ProcessDeadlineOptions): (() => v
     const from = now()
     handle = setTimer(() => {
       handle = null
-      const waited = aOptions.pid !== null && waiters()?.has(aOptions.pid) === true
+      const waited = aOptions.starved?.() ?? (aOptions.pid !== null && waiters()?.has(aOptions.pid) === true)
       // Таймер вправе сработать на долю миллисекунды раньше — отрезок не короче заказанного.
       left -= countedMs(Math.max(now() - from, planned), planned, waited)
       if (left > 0) arm()
@@ -56,3 +59,26 @@ export const startProcessDeadline = (aOptions: ProcessDeadlineOptions): (() => v
     handle = null
   }
 }
+
+/**
+ * LAD2.5: процесс, который сам ждёт устройство (опрос датчика по Bluetooth). Его потоки спят, пока голодает чужая служба
+ * связи, поэтому нехватка — это и «процесс ждёт процессор», и «не простаивало ни одно ядро».
+ */
+export const deviceProcessStarved = (aPid: number): (() => boolean) => {
+  const noIdle = createNoIdleProbe()
+  return () => {
+    const starved = noIdle()
+    return starved || cpuWaiters()?.has(aPid) === true
+  }
+}
+
+/** Вышел ли процесс за срок; `false` — срок истёк, что делать с процессом — решает вызвавший. */
+export const exitedWithin = (
+  aChild: { readonly pid: number; readonly exited: Promise<number> },
+  aTimeoutMs: number,
+  aStarved?: () => boolean,
+): Promise<boolean> =>
+  new Promise((aResolve, aReject) => {
+    const cancel = startProcessDeadline({ pid: aChild.pid, timeoutMs: aTimeoutMs, starved: aStarved, onExpired: () => aResolve(false) })
+    aChild.exited.then(() => aResolve(true), aReject).finally(cancel)
+  })

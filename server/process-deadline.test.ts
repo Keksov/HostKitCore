@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { CpuWaiters } from "./process-cpu-wait"
-import { startProcessDeadline } from "./process-deadline"
+import { exitedWithin, startProcessDeadline } from "./process-deadline"
 
 const PID = 42
 
@@ -98,5 +98,25 @@ describe("LAD2.1: срок ожидания процесса", () => {
     expect(clock.idle()).toBe(true)
     clock.advance(60_000)
     expect(expired).toEqual([])
+  })
+})
+
+describe("LAD2.5: exitedWithin — вышел ли процесс за срок", () => {
+  const child = (aCode: string) => Bun.spawn([process.execPath, "-e", aCode], { stdio: ["ignore", "ignore", "ignore"] })
+
+  test("вышел — true; молчит дольше срока — false, и гасить его — дело вызвавшего", async () => {
+    expect(await exitedWithin(child(""), 20_000, () => false)).toBe(true)
+    const mute = child("setInterval(() => 0, 1000)")
+    expect(await exitedWithin(mute, 300, () => false)).toBe(false)
+    expect(mute.exitCode).toBeNull()
+    mute.kill()
+  })
+
+  test("свой ответ о нехватке — вместо вопроса о процессе: нехватка кончилась, срок досчитан", async () => {
+    const mute = child("setInterval(() => 0, 1000)")
+    const from = performance.now()
+    expect(await exitedWithin(mute, 300, () => performance.now() - from < 1_500)).toBe(false)
+    expect(performance.now() - from).toBeGreaterThan(1_500)
+    mute.kill()
   })
 })

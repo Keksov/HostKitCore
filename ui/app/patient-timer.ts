@@ -27,6 +27,23 @@ export function cpuBusyMs(): number {
   return busyTotalMs
 }
 
+/** Часы для сроков, которые сверяются сами (опросом): стоят, пока на машине нет свободного процессора. */
+export function patientNow(): number {
+  return performance.now() - busyTotalMs
+}
+
+/** Дождаться `aWork` (и отказа тоже), но не дольше терпеливого срока; `false` — срок вышел раньше. */
+export function settledWithin(aWork: Promise<unknown>, aMs: number): Promise<boolean> {
+  return new Promise((aResolve) => {
+    const cancel = startPatientTimer(() => aResolve(false), aMs)
+    const settled = (): void => {
+      cancel()
+      aResolve(true)
+    }
+    aWork.then(settled, settled)
+  })
+}
+
 /**
  * Завести срок `aMs`; возвращает снятие. `aFn` зовётся один раз. `aOnHeld` — тоже не больше раза: обычный срок вышел,
  * но процессора не хватало, и ожидание продлено (тому, кто хочет сказать об этом человеку).

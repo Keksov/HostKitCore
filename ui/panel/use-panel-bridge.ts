@@ -24,7 +24,12 @@
 // the child in time, so it survives; or (b) it was adopted and the heartbeat goes silent (covers
 // a crashed main tab where pagehide never fired). A never-adopted child (a tab opened by hand
 // for debugging) is left alone. window.close() works because the real child is script-opened.
+//
+// Waits are patient (load-aware-deadlines LAD2.5, LAD-D1): time when the machine had no free processor does not count
+// (app/patient-timer.ts) — the main window is silent then because it cannot run, not because it is gone, and closing the
+// child would throw away what the user is typing in it.
 
+import { LATE_WAKE_MS, patientNow, startPatientTimer } from '../app/patient-timer'
 import { panelKitName } from './panel-kit'
 
 export type PanelEventPayload = readonly unknown[]
@@ -95,15 +100,15 @@ export interface PendingPanelRequests {
 
 export interface PendingPanelRequestsOptions {
   readonly timeoutMs?: number
-  /** Injected in tests; defaults to the ambient timers (window's in the app, Bun's in tests). */
+  /** Injected in tests; defaults to the patient timer. */
   readonly setTimer?: (fn: () => void, ms: number) => unknown
   readonly clearTimer?: (handle: unknown) => void
 }
 
 export function createPendingPanelRequests(options: PendingPanelRequestsOptions = {}): PendingPanelRequests {
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS
-  const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
-  const clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>))
+  const setTimer = options.setTimer ?? ((fn, ms) => startPatientTimer(fn, ms))
+  const clearTimer = options.clearTimer ?? ((handle) => (handle as () => void)())
 
   interface Pending {
     readonly resolve: (value: unknown) => void
@@ -253,6 +258,34 @@ export function createPanelBridgeParent(
   }
 }
 
+/** The watchdog's verdicts without `window` and BroadcastChannel, so that they are testable on bare `bun test`. */
+export interface ParentLiveness {
+  /** The parent said hello or beat. */
+  readonly seen: () => void
+  /** The parent said it is going away. */
+  readonly gone: () => void
+  /** Nothing vouches for the parent any more — the child must close. */
+  readonly isLost: () => boolean
+}
+
+/** `aNow` — the patient clock: it stands still while the machine has no free processor. */
+export function createParentLiveness(aNow: () => number = patientNow): ParentLiveness {
+  let lastSeen: number | null = null // null — never adopted: a tab opened by hand is left alone
+  let goneAt: number | null = null
+  return {
+    seen: (): void => {
+      lastSeen = aNow()
+      goneAt = null
+    },
+    gone: (): void => {
+      goneAt = aNow()
+    },
+    isLost: (): boolean =>
+      (goneAt !== null && aNow() - goneAt >= GONE_GRACE_MS) ||
+      (lastSeen !== null && aNow() - lastSeen > SILENCE_MS),
+  }
+}
+
 export interface PanelBridgeChild {
   /** Forward a content-component event (e.g. 'open') to the main window. */
   readonly sendEvent: (name: string, payload: PanelEventPayload) => void
@@ -304,9 +337,7 @@ export function createPanelBridgeChild(
   const channel = new BroadcastChannel(panelChannelName(panelId))
   const post = (msg: BridgeMessage): void => channel.postMessage(msg)
 
-  let adopted = false
-  let lastSeen = 0
-  let goneDeadline: number | null = null
+  const parent = createParentLiveness()
 
   // TD2.1: the child mints request ids. The instance token matters — a child that was reloaded
   // starts its counter over, and a stale answer to the previous life's «1» must not settle the new
@@ -322,11 +353,9 @@ export function createPanelBridgeChild(
       return
     }
     if (msg.type === 'parent-hello' || msg.type === 'heartbeat') {
-      adopted = true
-      lastSeen = Date.now()
-      goneDeadline = null
+      parent.seen()
     } else if (msg.type === 'parent-gone') {
-      goneDeadline = Date.now() + GONE_GRACE_MS
+      parent.gone()
     } else if (msg.type === 'close-panel') {
       if (ownsWindow) window.close()
       else handlers.onCloseRequested?.()
@@ -342,16 +371,17 @@ export function createPanelBridgeChild(
   // Only the window's owner runs the liveness watchdog (TD4.3): a companion whose parent panel was
   // closed in the main window is SUPPOSED to fall silent, and closing the shared window over that
   // would kill the host panel too.
+  //
+  // The verdict is taken twice, LATE_WAKE_MS apart: if this very page stood still, the parent's heartbeat is already in
+  // our queue, and it must be read before we judge.
+  let secondLook: number | null = null
   const watchdog = ownsWindow
     ? window.setInterval(() => {
-        const now = Date.now()
-        if (goneDeadline !== null && now >= goneDeadline) {
-          window.close()
-          return
-        }
-        if (adopted && now - lastSeen > SILENCE_MS) {
-          window.close()
-        }
+        if (secondLook !== null || !parent.isLost()) return
+        secondLook = window.setTimeout(() => {
+          secondLook = null
+          if (parent.isLost()) window.close()
+        }, LATE_WAKE_MS)
       }, WATCHDOG_MS)
     : null
 
@@ -383,6 +413,7 @@ export function createPanelBridgeChild(
     closeByChild: (): void => post({ type: 'child-close-panel' }),
     dispose: (): void => {
       if (watchdog !== null) window.clearInterval(watchdog)
+      if (secondLook !== null) window.clearTimeout(secondLook)
       window.removeEventListener('pagehide', onPageHide)
       pendingRequests.rejectAll('panel bridge disposed')
       channel.close()

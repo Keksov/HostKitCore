@@ -6,7 +6,8 @@
 //   cd HostKitCore && bun test
 import { describe, expect, test } from 'bun:test'
 
-import { createPendingPanelRequests } from './use-panel-bridge'
+import { installFastClock } from '../app/fast-clock.testing'
+import { createParentLiveness, createPendingPanelRequests } from './use-panel-bridge'
 
 /** A hand-driven clock: the timeout fires exactly when the test says so, never by wall time. */
 function manualTimers(): { setTimer: (fn: () => void, ms: number) => unknown; clearTimer: (h: unknown) => void; fire: () => void; armed: () => number } {
@@ -111,5 +112,64 @@ describe('createPendingPanelRequests (TD2.1)', () => {
     expect(pending.pendingCount()).toBe(1)
     pending.settle({ requestId: 'r1', ok: true, result: 'первая' })
     expect(await first).toBe('первая')
+  })
+})
+
+// load-aware-deadlines LAD2.5 (F-0151): the main window is silent because it has no processor to run on. The detached one
+// must neither call its request lost nor close itself with the user's unfinished input.
+describe('LAD2.5: the bridge is patient while the machine has no free processor', () => {
+  test('a request answered after 30 s of starvation is answered; plain silence still ends in 15 s', async () => {
+    const clock = installFastClock()
+    try {
+      const pending = createPendingPanelRequests()
+      const late = pending.create('late')
+      await clock.starve(30_000)
+      pending.settle({ requestId: 'late', ok: true, result: 'дошло' })
+      expect(await late).toBe('дошло')
+
+      const from = performance.now()
+      await expect(pending.create('lost')).rejects.toThrow('no answer in 15000 ms')
+      expect(performance.now() - from).toBeLessThan(25_000)
+    } finally {
+      clock.restore()
+    }
+  })
+
+  test('the heartbeat is silent for 30 s of starvation: the window stays; silent on a free machine: it closes', async () => {
+    const clock = installFastClock()
+    try {
+      const parent = createParentLiveness()
+      parent.seen()
+      await clock.starve(30_000)
+      expect(parent.isLost()).toBe(false)
+      await clock.sleep(9_000)
+      expect(parent.isLost()).toBe(true)
+      parent.seen()
+      expect(parent.isLost()).toBe(false)
+    } finally {
+      clock.restore()
+    }
+  })
+
+  test('silence and goodbye keep their numbers; a hello after goodbye re-adopts; a tab opened by hand is left alone', () => {
+    let at = 0
+    const parent = createParentLiveness(() => at)
+    at = 1_000_000
+    expect(parent.isLost()).toBe(false)
+    parent.seen()
+    at += 7_000
+    expect(parent.isLost()).toBe(false)
+    at += 1
+    expect(parent.isLost()).toBe(true)
+    parent.seen()
+    parent.gone()
+    at += 4_999
+    expect(parent.isLost()).toBe(false)
+    parent.seen()
+    at += 5_001
+    expect(parent.isLost()).toBe(false)
+    parent.gone()
+    at += 5_000
+    expect(parent.isLost()).toBe(true)
   })
 })

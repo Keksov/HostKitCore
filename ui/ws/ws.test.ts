@@ -16,6 +16,7 @@
 // без живых (часы погашены эхо-ответом; события `close` фейк не шлёт — переподключения не заводится).
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import { installFastClock } from '../app/fast-clock.testing'
 import { cpuBusyMs } from '../app/patient-timer'
 
 type WsModule = typeof import('./ws')
@@ -256,5 +257,43 @@ describe('ws transport (LAD2.1): ui_cpu_busy feeds the patient timers', () => {
     socket.receive({ type: 'ui_cpu_busy' })
     expect(cpuBusyMs() - before).toBe(1_001)
     expect(liveTimers.size).toBe(0)
+  })
+})
+
+// LAD2.5 (F-0151): эхо молчит, потому что серверу не на чем работать, — это не мёртвый канал. Разрыв стоил бы анализов
+// спектра и спроса на рендеры.
+describe('ws transport (LAD2.5): the liveness clock is patient', () => {
+  test('no free processor for 20 s: the socket is kept; the late ack stops the clock', async () => {
+    const clock = installFastClock({ date: true })
+    try {
+      const transport = await freshTransport()
+      transport.registerAnsweredTypes(['test_answered'])
+      const socket = connect(transport)
+      transport.send({ type: 'test_answered' })
+      await clock.starve(20_000, (ms) => socket.receive({ type: 'ui_cpu_busy', ms }))
+      expect(transport.connectionState.value).toBe('connected')
+      expect(FakeWebSocket.instances.length).toBe(1)
+
+      socket.receive({ type: 'ui_echo_ack', requestId: socket.sent[1]!['requestId'] })
+      expect(liveTimers.size).toBe(0)
+    } finally {
+      clock.restore()
+    }
+  })
+
+  test('a dead channel says nothing about the processor: it is dropped in the usual time', async () => {
+    const clock = installFastClock({ date: true })
+    try {
+      const transport = await freshTransport()
+      transport.registerAnsweredTypes(['test_answered'])
+      connect(transport)
+      transport.send({ type: 'test_answered' })
+      await clock.sleep(4_000)
+      expect(transport.connectionState.value).toBe('connected')
+      await clock.sleep(2_500)
+      expect(transport.connectionState.value).not.toBe('connected')
+    } finally {
+      clock.restore()
+    }
   })
 })

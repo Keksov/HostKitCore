@@ -2,7 +2,7 @@ import { ref, type Ref } from 'vue'
 
 import type { UiCpuBusy } from '../../server/ui-cpu-busy'
 import type { UiEchoRequest } from '../../server/ui-echo'
-import { noteCpuBusy } from '../app/patient-timer'
+import { noteCpuBusy, startPatientTimer } from '../app/patient-timer'
 
 // ── GCY1.4 (план gnauralcity, GCY-D29/GCY-D2): ТРАНСПОРТ ОБОЛОЧКИ, БЕЗ ЗНАНИЯ ПРОТОКОЛОВ МОДУЛЕЙ ──────
 //
@@ -142,9 +142,11 @@ const answeredMessageTypes = new Set<string>()
  * отвергаются, менять только с собственным замером происхождения), но знать про избыток надо: он
  * означает, что окно расхождения на мёртвом канале ~5 с, хотя механизм позволил бы меньше.
  *
- * ЦЕНА ЛОЖНОГО СРАБАТЫВАНИЯ — ОДНО ЛИШНЕЕ ПЕРЕПОДКЛЮЧЕНИЕ, а не потеря данных: клиент закроет
- * живой сокет, тут же поднимет новый, снимок вернёт состояние, а долг остановки (если он был)
- * доедет. Поэтому «запас» здесь и не нужен: важна не точность порога, а то, что промах дёшев.
+ * ЦЕНА ЛОЖНОГО СРАБАТЫВАНИЯ — НЕ ТОЛЬКО ЛИШНЕЕ ПЕРЕПОДКЛЮЧЕНИЕ (поправлено LAD2.5; прежде здесь стояло «промах
+ * дёшев»). Клиент поднимет новый сокет, снимок вернёт состояние, долг остановки доедет — но вместе со старым сокетом
+ * сервер закрывает его анализы спектра и снимает спрос на рендеры, и работа частью пропадает. Поэтому срок держит
+ * терпеливый таймер (`ui/app/patient-timer.ts`): время, когда на машине не было свободного процессора, в него не идёт.
+ * На мёртвом канале об этом времени узнать неоткуда — там срок прежний.
  *
  * Цена НЕсрабатывания названа прямо: на мёртвом канале расхождение живёт эти ~5 с — против
  * «неограниченно», как было измерено до починки (FSC1.1).
@@ -174,7 +176,7 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let connectionGeneration = 0
 /** Когда ушла первая НЕПОДТВЕРЖДЁННАЯ команда из списка отвечаемых; null — часы не идут. */
 let unconfirmedSince: number | null = null
-let deadChannelTimer: ReturnType<typeof setTimeout> | null = null
+let cancelDeadChannelTimer: (() => void) | null = null
 /**
  * LC3.2. `requestId` эха, ответа на которое ждут часы; null — часы не идут.
  *
@@ -282,10 +284,8 @@ function stopDeadChannelWatch(): void {
   // LC3.2. Ожидаемое эхо забывается ВМЕСТЕ с часами: иначе его опоздавший ответ погасил бы
   // следующие часы (см. комментарий у `pendingEchoRequestId`).
   pendingEchoRequestId = null
-  if (deadChannelTimer !== null) {
-    clearTimeout(deadChannelTimer)
-    deadChannelTimer = null
-  }
+  cancelDeadChannelTimer?.()
+  cancelDeadChannelTimer = null
 }
 
 /**
@@ -315,17 +315,17 @@ function startDeadChannelWatch(): void {
   if (!sendUiEcho(requestId)) return
   pendingEchoRequestId = requestId
   unconfirmedSince = Date.now()
-  deadChannelTimer = setTimeout(onDeadChannelDeadline, DEAD_CHANNEL_SILENCE_MS)
+  cancelDeadChannelTimer = startPatientTimer(onDeadChannelDeadline, DEAD_CHANNEL_SILENCE_MS)
 }
 
 function onDeadChannelDeadline(): void {
-  deadChannelTimer = null
+  cancelDeadChannelTimer = null
   if (unconfirmedSince === null) return
   const silentFor = Date.now() - unconfirmedSince
   if (silentFor < DEAD_CHANNEL_SILENCE_MS) {
     // Таймер разбудили раньше срока (спящая вкладка, сдвиг часов) — досчитываем остаток, а не
     // объявляем смерть по недосчитанному сроку.
-    deadChannelTimer = setTimeout(onDeadChannelDeadline, DEAD_CHANNEL_SILENCE_MS - silentFor)
+    cancelDeadChannelTimer = startPatientTimer(onDeadChannelDeadline, DEAD_CHANNEL_SILENCE_MS - silentFor)
     return
   }
   dropDeadSocket(silentFor)

@@ -6,7 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { cpuBusyMs, LATE_WAKE_MS, noteCpuBusy, startPatientTimer } from './patient-timer'
+import { cpuBusyMs, LATE_WAKE_MS, noteCpuBusy, patientNow, settledWithin, startPatientTimer } from './patient-timer'
 
 const realSetTimeout = globalThis.setTimeout
 const realClearTimeout = globalThis.clearTimeout
@@ -104,5 +104,33 @@ describe('LAD2.1: терпеливый таймер', () => {
     expect(timer).toBeNull()
     run(60, false)
     expect(fired).toEqual([])
+  })
+})
+
+describe('LAD2.5: часы и ожидание поверх таймера', () => {
+  test('часы для опроса стоят, пока процессора нет', () => {
+    const from = patientNow()
+    run(5, false)
+    expect(patientNow() - from).toBe(5_000)
+    run(40, true)
+    expect(patientNow() - from).toBe(5_000)
+  })
+
+  test('работа кончилась — успехом или отказом — ждать перестали, таймер снят', async () => {
+    expect(await settledWithin(Promise.resolve(1), 5_000)).toBe(true)
+    expect(timer).toBeNull()
+    expect(await settledWithin(Promise.reject(new Error('отказ')), 5_000)).toBe(true)
+    expect(timer).toBeNull()
+  })
+
+  test('не кончилась — ждём срок, но не то время, когда процессора не было', async () => {
+    let outcome: boolean | null = null
+    void settledWithin(new Promise(() => undefined), 5_000).then((aSettled) => { outcome = aSettled })
+    run(30, true)
+    await Promise.resolve()
+    expect(outcome).toBeNull()
+    run(6, false)
+    await Promise.resolve()
+    expect(outcome).toBe(false as unknown as null)
   })
 })

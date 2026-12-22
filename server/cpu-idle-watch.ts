@@ -30,6 +30,17 @@ export const noIdleBetween = (aBefore: readonly CpuCoreTimes[], aAfter: readonly
     return before !== undefined && aCore.total > before.total && aCore.idle === before.idle
   })
 
+/** Вопрос «простаивало ли хоть одно ядро с прошлого вопроса» — для сроков; `true` — не простаивало ни одно. */
+export const createNoIdleProbe = (aRead: () => readonly CpuCoreTimes[] = readCores): (() => boolean) => {
+  let before = aRead()
+  return () => {
+    const after = aRead()
+    const starved = noIdleBetween(before, after)
+    before = after
+    return starved
+  }
+}
+
 export interface CpuIdleWatchOptions {
   readonly publish: (aEvent: UiCpuBusy) => void
   readonly readCores?: () => readonly CpuCoreTimes[]

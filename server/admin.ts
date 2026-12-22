@@ -20,15 +20,17 @@
 //      `exitAfterAudioDispose(0)` хоста; это та же уборка (dispose модулей) и тот же `exit(0)`;
 //   3) расширения хоста (GCY-D29: «с расширением от хоста»): MindWave передаёт `restart-exe`
 //      (BodyMonitor.exe), каркас его не знает. Блокировка `restart-bun` — и под наблюдателем
-//      HostKitCore (`watch-mode.ts`), не только под `bun --watch`.
+//      HostKitCore (`watch-mode.ts`), не только под `bun --watch`;
+//   4) (LAD2.5) новый сервер стартует, когда старый ВЫШЕЛ (`restart-after-exit.ts`), а не через две секунды:
+//      уборка дольше двух секунд оставляла порт занятым, и приложение оставалось без сервера.
 
 import { spawn } from "node:child_process"
+import { join } from "node:path"
 
 import { errorResponse, jsonResponse, parseJsonBody } from "./http"
 import { isBunWatchMode, isDevWatcherChild } from "./watch-mode"
 
 const ADMIN_COMMAND_OUTPUT_LIMIT = 4000
-const BUN_RESTART_DELAY_SEC = 2
 
 export type AdminBunActionState = "completed" | "scheduled"
 
@@ -147,35 +149,15 @@ const getRestartBunBlockedReason = (): string | null => {
     : null
 }
 
-/** Отсоединённый перезапуск: через `BUN_RESTART_DELAY_SEC` секунд `<bun> run <entry>` в `aCwd`. */
+/** Отсоединённый перезапуск: `<bun> run <entry>` в `aCwd`, как только выйдет этот процесс. */
 const spawnDetachedServerRestart = (aCwd: string, aEntry: string): void => {
-  const bunExecutablePath = process.execPath
-
-  if (process.platform === "win32") {
-    const child = spawn("cmd.exe", [
-      "/d",
-      "/s",
-      "/c",
-      `timeout /t ${BUN_RESTART_DELAY_SEC} /nobreak >nul && "${bunExecutablePath}" run ${aEntry}`,
-    ], {
-      cwd: aCwd,
-      detached: true,
-      stdio: "ignore",
-      windowsHide: true,
-    })
-    child.unref()
-  } else {
-    const escapedExecutablePath = bunExecutablePath.replace(/'/gu, `'\\''`)
-    const child = spawn("sh", [
-      "-lc",
-      `sleep ${BUN_RESTART_DELAY_SEC} && exec '${escapedExecutablePath}' run ${aEntry}`,
-    ], {
-      cwd: aCwd,
-      detached: true,
-      stdio: "ignore",
-    })
-    child.unref()
-  }
+  const child = spawn(process.execPath, [join(import.meta.dir, "restart-after-exit.ts"), String(process.pid), aEntry], {
+    cwd: aCwd,
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+  })
+  child.unref()
 }
 
 const RESERVED_ROUTES = new Set(["build-ui", "restart-bun"])
