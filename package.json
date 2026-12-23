@@ -1,0 +1,10 @@
+{
+  "name": "@kkmindwave/hostkit",
+  "version": "0.1.0",
+  "private": true,
+  "//": "Scripts only, no dependencies — those belong to ui/ (its own package.json); do not `bun install` here.",
+  "//scripts": "`test` is this repo's verify: the whole repo in one run, no path (F-0065) — the night step `hostkit-tests` of MindWaveCore/uitest/src/verify-steps.ts; validate-qa.js derives that step's coverage from this very string. NO_PROXY is set BEFORE the process starts: Bun reads the proxy once, and with HTTP_PROXY on the machine a loopback fetch of a test goes to the proxy (F-0012) — server/admin-restart.test.ts was red on a bare `bun test` for exactly that. \"$npm_execpath\" is the Bun that called `bun run` — see GnauralCore/server/package.json.",
+  "scripts": {
+    "test": "NO_PROXY=localhost,127.0.0.1,::1 \"$npm_execpath\" test"
+  }
+}

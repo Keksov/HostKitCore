@@ -15,7 +15,7 @@
 //      still asked, array outputs), the dev proxy's port (PORT, then SERVER_PORT, then the default).
 //
 // Run (part of the verify procedure, see AGENTS.md):
-//   cd HostKitCore && bun test
+//   cd HostKitCore && bun run test
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

@@ -10,7 +10,7 @@
 // owner's saved layout stays in place). Other prefixes: panel-kit.test.ts.
 //
 // Run (part of the verify procedure, see AGENTS.md):
-//   cd HostKitCore && bun test
+//   cd HostKitCore && bun run test
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { nextTick } from 'vue'
 

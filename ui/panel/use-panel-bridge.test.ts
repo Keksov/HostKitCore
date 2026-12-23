@@ -3,7 +3,7 @@
 // timers) is not exercised here; what IS pinned down is every way an answer can fail to arrive,
 // because that is the part a detached panel shows the user.
 // Run (part of the verify procedure, see AGENTS.md):
-//   cd HostKitCore && bun test
+//   cd HostKitCore && bun run test
 import { describe, expect, test } from 'bun:test'
 
 import { FAST_CLOCK_TEST_MS, installFastClock } from '../app/fast-clock.testing'

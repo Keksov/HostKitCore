@@ -140,9 +140,9 @@ Each part arrives by its own move step, with its tests and its verify steps. Lan
   - `templates/app.cfg`, `templates/AppCore.ini` — samples of a host's AppCore launch config and branding
     (placeholders `{{PRODUCT}}`, `{{SERVER_PORT}}`, `{{DEV_PORT}}`), written from MindWave's.
 
-Tests: `bun test` in this directory, with no path (verify step `hostkit-tests` in
-`MindWaveCore/uitest/src/verify-steps.ts`). They need `bun install` in `ui/` once (vue, as in
-`GnauralCore/ui`). The server tests open no HTTP connection (the step runs without `NO_PROXY`, and Bun
-reads the proxy once at start, F-0012): the routing is tested on a fake `Bun.Server`, the real
-`Bun.serve` by the step's live smoke. The server code is type-checked in `MindWaveCore/server`'s program
+Tests: `bun run test` in this directory, with no path (verify step `hostkit-tests` in
+`MindWaveCore/uitest/src/verify-steps.ts`) — the script, not a bare `bun test`: it sets `NO_PROXY` before
+the process starts (Bun reads the proxy once, F-0012), and `server/admin-restart.test.ts` fetches from real
+servers on loopback. They need `bun install` in `ui/` once (vue, as in `GnauralCore/ui`). The routing is
+tested on a fake `Bun.Server`, without HTTP. The server code is type-checked in `MindWaveCore/server`'s program
 (its `tsconfig.json` includes `../../HostKitCore/server/**/*.ts`).

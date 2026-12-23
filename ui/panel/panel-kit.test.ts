@@ -10,7 +10,7 @@
 //      framework computes no name at all (modules are evaluated before the host's boot code runs).
 //
 // Run (part of the verify procedure, see AGENTS.md):
-//   cd HostKitCore && bun test
+//   cd HostKitCore && bun run test
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'

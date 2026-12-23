@@ -10,7 +10,7 @@
 //      under the host's key.
 //
 // Run (part of the verify procedure, see AGENTS.md):
-//   cd HostKitCore && bun test
+//   cd HostKitCore && bun run test
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import type { App } from 'vue'
 import type { I18n } from 'vue-i18n'

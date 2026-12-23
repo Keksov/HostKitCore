@@ -9,7 +9,7 @@
 //      throws, and importing the shell computes no name (modules are evaluated before the host's boot).
 //
 // Run (part of the verify procedure, see AGENTS.md):
-//   cd HostKitCore && bun test
+//   cd HostKitCore && bun run test
 import { afterAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'

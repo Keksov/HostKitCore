@@ -1,7 +1,7 @@
 // GCY1.7: порядок fetch и ws-раздача каркаса, статика — без сокетов. `startHostServer` целиком
-// (настоящий Bun.serve) здесь не поднимается: запрос к нему шёл бы через fetch на loopback, а этот
-// набор идёт без NO_PROXY (шаг hostkit-tests; F-0012: Bun читает прокси один раз на старте). Его
-// проверяет живой дым шага; здесь — всё, из чего он собран.
+// (настоящий Bun.serve) здесь не поднимается — его поднимает admin-restart.test.ts (настоящие процессы,
+// fetch на loopback; потому набор идёт скриптом `bun run test`, с NO_PROXY до старта процесса, F-0012);
+// здесь — всё, из чего он собран.
 
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
