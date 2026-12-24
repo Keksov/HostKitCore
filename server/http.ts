@@ -4,8 +4,8 @@
 // `server.ts` (`errorResponse(400, …)` и т. п.), видят прежние литералы.
 //
 // Контракт ошибок — клиентский: `requestJson` (`HostKitCore/ui/shell/admin-api.ts` и клиенты модулей)
-// читает `payload.error`. Текст «Invalid JSON body» сверяют хосты (`mapProjectStoreError` в
-// MindWave отвечает на него 400) — менять его нельзя.
+// читает `payload.error`. Текст «Invalid JSON body» видит клиент — менять его нельзя; серверный код узнаёт
+// этот отказ по классу (`isInvalidJsonBodyError`, GAF2.2), а не по тексту.
 
 export const jsonResponse = (aData: unknown, aStatus = 200): Response => {
   return new Response(JSON.stringify(aData), {
@@ -42,12 +42,19 @@ export const parseBooleanQuery = (aValue: string | null): boolean | undefined =>
   throw new Error("favorite must be true/false or 1/0")
 }
 
+/** Тело запроса — не JSON. Текст — договор с клиентом (см. шапку). */
+export class InvalidJsonBodyError extends Error {
+  constructor(aCause: Error | undefined) {
+    super("Invalid JSON body", { cause: aCause })
+  }
+}
+
+export const isInvalidJsonBodyError = (aError: unknown): aError is InvalidJsonBodyError => aError instanceof InvalidJsonBodyError
+
 export const parseJsonBody = async (aRequest: Request): Promise<unknown> => {
   try {
     return await aRequest.json()
   } catch (error) {
-    throw new Error("Invalid JSON body", {
-      cause: error instanceof Error ? error : undefined,
-    })
+    throw new InvalidJsonBodyError(error instanceof Error ? error : undefined)
   }
 }

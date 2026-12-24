@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { errorResponse, jsonResponse, parseBooleanQuery, parseJsonBody } from "./http"
+import { errorResponse, isInvalidJsonBodyError, jsonResponse, parseBooleanQuery, parseJsonBody } from "./http"
 import { ensureLoopbackNoProxy, isLoopbackAddress } from "./loopback"
 
 describe("http.ts", () => {
@@ -33,6 +33,10 @@ describe("http.ts", () => {
     expect(caught).toBeInstanceOf(Error)
     expect((caught as Error).message).toBe("Invalid JSON body")
     expect((caught as Error).cause).toBeInstanceOf(Error)
+    // GAF2.2: узнаётся по классу; чужое исключение с тем же текстом — не отказ тела.
+    expect(isInvalidJsonBodyError(caught)).toBe(true)
+    expect(isInvalidJsonBodyError(new Error("Invalid JSON body"))).toBe(false)
+    expect(String(caught)).toBe("Error: Invalid JSON body")
   })
 
   // GCY3.6: перенесена из MindWaveCore/server/server.ts побайтно; её зовут ручка логов хоста (favorite)
