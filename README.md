@@ -129,9 +129,10 @@ Each part arrives by its own move step, with its tests and its verify steps. Lan
     `<prefix>locale`, else Russian; English as the fallback) for the host's boot file; it returns the app's
     `locale`, which a host changes outside a component through `selectAppLocale` (`ui/shell/language.ts`,
     also used by `ShellLanguageSelect`: changes the language and saves it under the host's key);
-  - `scripts/init-host.bat <host server dir>` — the host's installation: bun.exe in its server dir (its
-    own; else a copy of a neighbour host's `<workspace>\<repo>\server\bun.exe` — one Bun version per
-    workspace; else the latest release, through VendorsCore's cached download), then `bun install` in the
+  - `scripts/init-host.bat <host server dir>` — the host's installation: bun.exe in its server dir, of
+    the one version named in `<workspace>\bun-version` (LMX-D9): its own; else a copy of a neighbour
+    host's `<workspace>\<repo>\server\bun.exe` of that version; else that release, through VendorsCore's
+    cached download; a `bun.exe` of another version is replaced; then `bun install` in the
     server dir and in `..\ui`. The workspace bootstrap runs it for every host; MindWave's
     `server/init-dev.bat` is a thin wrapper;
   - `scripts/sync-appcore-launcher.ps1 -ServerDir <host server dir> [-AppCoreBin <path>]` — copies

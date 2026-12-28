@@ -8,10 +8,12 @@ rem
 rem   init-host.bat HOST_SERVER_DIR      e.g.  init-host.bat C:\work\KKMindWave\Gnauralcity\server
 rem
 rem The host's ui\ is ..\ui next to its server\. What it does, in order:
-rem   1. bun.exe in the server dir: the host's own when it runs; else a COPY of a neighbour host's
-rem      (WORKSPACE\REPO\server\bun.exe -- every host of the workspace on one Bun version); else the
-rem      latest release from GitHub, through the cache of VendorsCore\common\win\release_asset_download.bat
-rem      (HOST_SERVER_DIR\tmp\bun) when VendorsCore is there, else a plain download;
+rem   1. bun.exe of the PINNED version in the server dir (plan linux-macos, LMX-D9): the version is the one
+rem      line of WORKSPACE\bun-version. The host's own bun.exe when its version is the pinned one; else a COPY
+rem      of a neighbour host's of that version (WORKSPACE\REPO\server\bun.exe); else that release from
+rem      GitHub, through the cache of VendorsCore\common\win\release_asset_download.bat
+rem      (HOST_SERVER_DIR\tmp\bun) when VendorsCore is there, else a plain download. A bun.exe of another
+rem      version is replaced; when it is running it cannot be, and the script says so and fails;
 rem   2. bun install in the server dir, then in the ui dir.
 rem HK_DRY_RUN=1 (GCY-D38) prints the paths and does nothing. MindWave's old name MW_DRY_RUN is not read
 rem since GCY6.1; MindWave's own entry, init-dev.bat, refuses to start when only the old name is set.
@@ -31,8 +33,17 @@ set "HOST_SERVER_DIR=%HOST_SERVER_DIR%\"
 set "UI_DIR=%HOST_DIR%..\ui"
 set "BUN_EXE=%HOST_SERVER_DIR%bun.exe"
 for %%I in ("%~dp0..\..") do set "WORKSPACE_DIR=%%~fI"
-set "BUN_URL=https://github.com/oven-sh/bun/releases/latest/download/bun-windows-x64.zip"
+set "BUN_VERSION_FILE=%WORKSPACE_DIR%\bun-version"
+set "BUN_PINNED="
+if exist "%BUN_VERSION_FILE%" set /p BUN_PINNED=<"%BUN_VERSION_FILE%"
+if not defined BUN_PINNED (
+    echo [init-host] No pinned Bun version: %BUN_VERSION_FILE% is missing or empty.
+    exit /b 2
+)
+set "BUN_PINNED=%BUN_PINNED: =%"
 set "BUN_RELEASE_REPO=oven-sh/bun"
+set "BUN_RELEASE_TAG=bun-v%BUN_PINNED%"
+set "BUN_URL=https://github.com/oven-sh/bun/releases/download/%BUN_RELEASE_TAG%/bun-windows-x64.zip"
 set "BUN_ASSET_NAME=bun-windows-x64.zip"
 set "BUN_CACHE_DIR=%HOST_SERVER_DIR%tmp\bun"
 set "BUN_CACHE_ZIP=%BUN_CACHE_DIR%\%BUN_ASSET_NAME%"
@@ -43,6 +54,7 @@ set "BUN_SOURCE=existing"
 for %%I in ("%WORKSPACE_DIR%\VendorsCore\common\win") do set "COMMON_WIN_DIR=%%~fI"
 set "RELEASE_ASSET_DOWNLOAD=%COMMON_WIN_DIR%\release_asset_download.bat"
 set "NEIGHBOUR_BUN="
+set "COPY_FAILED="
 
 set "DRY_RUN=%HK_DRY_RUN%"
 if /I "%DRY_RUN%"=="1" (
@@ -50,6 +62,8 @@ if /I "%DRY_RUN%"=="1" (
     echo HOST_SERVER_DIR=%HOST_SERVER_DIR%
     echo UI_DIR=%UI_DIR%
     echo BUN_EXE=%BUN_EXE%
+    echo BUN_PINNED=%BUN_PINNED%
+    echo BUN_URL=%BUN_URL%
     echo WORKSPACE_DIR=%WORKSPACE_DIR%
     echo RELEASE_ASSET_DOWNLOAD=%RELEASE_ASSET_DOWNLOAD%
     exit /b 0
@@ -72,50 +86,49 @@ echo [init-host] Setup failed.
 exit /b 1
 
 :ensure_bun
-if exist "%BUN_EXE%" (
-    "%BUN_EXE%" --version >nul 2>nul
-    if errorlevel 1 (
-        echo [init-host] Existing bun.exe is invalid. Looking for a neighbour host's copy...
-        call :obtain_bun
-        if errorlevel 1 exit /b 1
-    ) else (
-        echo [init-host] Using existing local Bun: %BUN_EXE%
-    )
-) else (
-    echo [init-host] Local bun.exe was not found. Looking for a neighbour host's copy...
-    call :obtain_bun
-    if errorlevel 1 exit /b 1
+if not exist "%BUN_EXE%" (
+    echo [init-host] Local bun.exe was not found. Bun %BUN_PINNED% is needed.
+    goto :obtain_bun
 )
+call :read_bun_version "%BUN_EXE%"
+if "%BUN_VERSION%"=="%BUN_PINNED%" (
+    echo [init-host] Using existing local Bun %BUN_VERSION%: %BUN_EXE%
+    exit /b 0
+)
+if not defined BUN_VERSION (
+    echo [init-host] Existing bun.exe does not run. Replacing it with Bun %BUN_PINNED%.
+) else (
+    echo [init-host] Existing bun.exe is %BUN_VERSION%, the pinned version is %BUN_PINNED%. Replacing it.
+)
+goto :obtain_bun
 
-call :capture_bun_version
-if errorlevel 1 exit /b 1
-exit /b 0
-
-rem A neighbour host's bun.exe first: the hosts of one workspace stay on ONE Bun version. Only when
-rem no neighbour has a working one, the latest release is downloaded.
+rem A neighbour host's bun.exe of the pinned version first; only when no neighbour has one, that
+rem release is downloaded.
 :obtain_bun
 for /d %%D in ("%WORKSPACE_DIR%\*") do (
-    if not defined NEIGHBOUR_BUN if /I not "%%~fD\server\"=="%HOST_SERVER_DIR%" if exist "%%~fD\server\bun.exe" call :try_neighbour_bun "%%~fD\server\bun.exe"
+    if not defined NEIGHBOUR_BUN if not defined COPY_FAILED if /I not "%%~fD\server\"=="%HOST_SERVER_DIR%" if exist "%%~fD\server\bun.exe" call :try_neighbour_bun "%%~fD\server\bun.exe"
 )
 if defined NEIGHBOUR_BUN (
     set "BUN_SOURCE=copied from %NEIGHBOUR_BUN%"
     exit /b 0
 )
-echo [init-host] No neighbour host has a working bun.exe. Downloading...
+if defined COPY_FAILED exit /b 1
+echo [init-host] No neighbour host has Bun %BUN_PINNED%. Downloading %BUN_URL%
 set "BUN_SOURCE=downloaded"
 call :download_bun
 exit /b %errorlevel%
 
 :try_neighbour_bun
-"%~1" --version >nul 2>nul
-if errorlevel 1 exit /b 0
+call :read_bun_version "%~1"
+if not "%BUN_VERSION%"=="%BUN_PINNED%" exit /b 0
 copy /y "%~1" "%BUN_EXE%" >nul
 if errorlevel 1 (
-    echo [init-host] Failed to copy %~1 into %HOST_SERVER_DIR%
+    echo [init-host] Failed to copy %~1 into %HOST_SERVER_DIR% -- a running host holds its bun.exe, stop it first.
+    set "COPY_FAILED=1"
     exit /b 0
 )
-"%BUN_EXE%" --version >nul 2>nul
-if errorlevel 1 exit /b 0
+call :read_bun_version "%BUN_EXE%"
+if not "%BUN_VERSION%"=="%BUN_PINNED%" exit /b 0
 set "NEIGHBOUR_BUN=%~1"
 echo [init-host] Copied Bun from a neighbour host: %~1
 exit /b 0
@@ -145,7 +158,7 @@ if errorlevel 1 (
 
 if exist "%RELEASE_ASSET_DOWNLOAD%" (
     echo [init-host] Preparing cached Bun archive...
-    call "%RELEASE_ASSET_DOWNLOAD%" --repo "%BUN_RELEASE_REPO%" --asset "%BUN_ASSET_NAME%" --out "%ARCHIVE_PATH%" --latest
+    call "%RELEASE_ASSET_DOWNLOAD%" --repo "%BUN_RELEASE_REPO%" --asset "%BUN_ASSET_NAME%" --out "%ARCHIVE_PATH%" --tag "%BUN_RELEASE_TAG%"
     if errorlevel 1 (
         echo [init-host] Failed to prepare cached Bun archive.
         call :cleanup_download "" "%TEMP_DIR%"
@@ -177,7 +190,7 @@ if not exist "%TEMP_DIR%\bun-windows-x64\bun.exe" (
 
 copy /y "%TEMP_DIR%\bun-windows-x64\bun.exe" "%BUN_EXE%" >nul
 if errorlevel 1 (
-    echo [init-host] Failed to copy bun.exe into %HOST_SERVER_DIR%
+    echo [init-host] Failed to copy bun.exe into %HOST_SERVER_DIR% -- a running host holds its bun.exe, stop it first.
     call :cleanup_download "" "%TEMP_DIR%"
     exit /b 1
 )
@@ -188,9 +201,9 @@ if /I "%ARCHIVE_PATH%"=="%BUN_CACHE_ZIP%" (
     call :cleanup_download "%ARCHIVE_PATH%" "%TEMP_DIR%"
 )
 
-"%BUN_EXE%" --version >nul 2>nul
-if errorlevel 1 (
-    echo [init-host] Downloaded bun.exe did not pass verification.
+call :read_bun_version "%BUN_EXE%"
+if not "%BUN_VERSION%"=="%BUN_PINNED%" (
+    echo [init-host] Downloaded bun.exe did not pass verification: version "%BUN_VERSION%", expected %BUN_PINNED%.
     exit /b 1
 )
 
@@ -201,13 +214,11 @@ if exist "%~1" del /f /q "%~1" >nul 2>nul
 if exist "%~2" rd /s /q "%~2" >nul 2>nul
 exit /b 0
 
-:capture_bun_version
+rem BUN_VERSION = what the given bun.exe answers; undefined when it does not run. The doubled quotes are
+rem for cmd /c: it strips the outer pair, and a path with a space keeps its own.
+:read_bun_version
 set "BUN_VERSION="
-for /f "usebackq delims=" %%I in (`"%BUN_EXE%" --version 2^>nul`) do if not defined BUN_VERSION set "BUN_VERSION=%%I"
-if not defined BUN_VERSION (
-    echo [init-host] Failed to read Bun version from %BUN_EXE%
-    exit /b 1
-)
+for /f "usebackq delims=" %%I in (`""%~1" --version 2^>nul"`) do if not defined BUN_VERSION set "BUN_VERSION=%%I"
 exit /b 0
 
 :install_server_deps
