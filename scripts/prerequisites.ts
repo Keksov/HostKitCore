@@ -1,6 +1,6 @@
 // What the operating system must have before the workspace can be installed and built on Linux and macOS.
 // Plan linux-macos, LMX2.3 (LMX-D4): the ONE list. It checks and prints the ready command; it installs nothing and
-// never calls sudo. The only names repeated elsewhere are curl and unzip in init-host.sh, which runs before there is a
+// never calls sudo. The only names repeated elsewhere are curl and unzip in run-with-bun.sh, which runs before there is a
 // Bun; prerequisites.test.ts holds the two together.
 //
 //   bun HostKitCore/scripts/prerequisites.ts [--stand]

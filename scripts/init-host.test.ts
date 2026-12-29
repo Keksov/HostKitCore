@@ -78,8 +78,8 @@ describe("init-host: платформа и сборка Bun", () => {
     for (const platform of ["win64", "macos-arm64"] as const) expect(bunAssetName(platform, false)).toBe(bunAssetName(platform, true))
   })
 
-  test("init-host.sh качает те же сборки с того же адреса", () => {
-    const sh = readFileSync(join(import.meta.dir, "init-host.sh"), "utf8")
+  test("run-with-bun.sh качает те же сборки с того же адреса", () => {
+    const sh = readFileSync(join(import.meta.dir, "run-with-bun.sh"), "utf8")
     const assets = [...sh.matchAll(/asset=(\S+)/gu)].map((aMatch) => aMatch[1])
     expect(assets).toEqual([bunAssetName("linux-x86_64", true), bunAssetName("linux-x86_64", false), bunAssetName("macos-arm64", true)])
     expect(sh).toContain(`url="${bunReleaseUrl("$pinned", "$asset")}"`)

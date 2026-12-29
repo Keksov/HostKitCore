@@ -114,8 +114,8 @@ test("Windows этой проверки не касается — код 0", () 
   expect(prerequisiteReport(facts({ platform: "win64", hasCommand: () => false, hasLibrary: () => false, nodes: [] })).missing).toEqual([])
 })
 
-test("init-host.sh просит те же пакеты той же командой: Bun ему ещё негде взять, списка он прочесть не может", () => {
-  const script = readFileSync(join(import.meta.dir, "init-host.sh"), "utf8")
+test("run-with-bun.sh просит те же пакеты той же командой: Bun ему ещё негде взять, списка он прочесть не может", () => {
+  const script = readFileSync(join(import.meta.dir, "run-with-bun.sh"), "utf8")
   const tools = /^for tool in (.+); do$/mu.exec(script)?.[1]?.split(" ") ?? []
   expect(tools).toEqual(["curl", "unzip"])
   const command = prerequisiteReport(facts({ hasCommand: without(...tools) })).commands[0] ?? ""

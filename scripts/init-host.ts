@@ -1,14 +1,14 @@
 // Installation of a host of the workspace: the Bun of the PINNED version in its server dir, then `bun install` in
 // server/ and ui/. Plan linux-macos, LMX2.2 (LMX-D8, LMX-D9): the TypeScript twin of init-host.bat.
 //
-//   HostKitCore/scripts/init-host.sh <host server dir>       Linux, macOS: the entry (it brings a Bun to run this file)
+//   HostKitCore/scripts/init-host.sh <host server dir>       Linux, macOS: the entry (run-with-bun.sh brings a Bun)
 //   bun HostKitCore/scripts/init-host.ts <host server dir>   the same, when a Bun is at hand
 //
 // Windows goes through init-host.bat as before: the Windows mode here is written and tested, not connected.
 //
 // Where the Bun comes from, in order (the version is the one line of <workspace>/bun-version):
 //   the host's own; else a copy of a neighbour host's (<workspace>/<repo>/server/bun); else a copy of the Bun that runs
-//   this file (init-host.sh has just downloaded it); else that release from GitHub. A Bun of another version is
+//   this file (run-with-bun.sh has just downloaded it); else that release from GitHub. A Bun of another version is
 //   replaced -- by a rename, after the new one has answered its version, so a failure leaves the old one in place.
 //
 // HK_DRY_RUN=1 prints the plan and changes nothing. Exit codes, as in init-host.bat: 0; 1 -- a step failed; 2 -- wrong
@@ -28,7 +28,7 @@ export const hostPlatformOf = (aPlatform: string, aArch: string): HostPlatform |
   return null
 }
 
-/** The release asset, without `.zip`; the archive holds one folder of the same name. init-host.sh picks by the same rule. */
+/** The release asset, without `.zip`; the archive holds one folder of the same name. run-with-bun.sh picks by the same rule. */
 export const bunAssetName = (aPlatform: HostPlatform, aAvx2: boolean): string => {
   if (aPlatform === "win64") return "bun-windows-x64"
   if (aPlatform === "macos-arm64") return "bun-darwin-aarch64"
