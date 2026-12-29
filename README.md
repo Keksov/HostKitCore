@@ -135,6 +135,10 @@ Each part arrives by its own move step, with its tests and its verify steps. Lan
     cached download; a `bun.exe` of another version is replaced; then `bun install` in the
     server dir and in `..\ui`. The workspace bootstrap runs it for every host; MindWave's
     `server/init-dev.bat` is a thin wrapper;
+  - `scripts/init-host.sh <host server dir>` — the same on Linux x86_64 and macOS arm64 (`server/bun`). It only
+    finds or downloads a Bun of the pinned version and runs `scripts/init-host.ts`, where the rules are; needs
+    `curl` and `unzip` for the download. `HK_DRY_RUN=1` prints the plan. The Windows mode of `init-host.ts` is
+    written and tested, but Windows still goes through the `.bat`;
   - `scripts/sync-appcore-launcher.ps1 -ServerDir <host server dir> [-AppCoreBin <path>]` — copies
     AppCore's `AppMain.exe` + `libwebview.dll` into the host's server dir and stamps its `AppCore.ico` into
     the exe (AppCore, `c:\projects\Games\AppCore`, is only read);

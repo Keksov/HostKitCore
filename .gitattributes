@@ -1,0 +1,2 @@
+# Shell scripts run on Linux and macOS: a CRLF there is "bad interpreter" (plan linux-macos, LMX-D7).
+*.sh text eol=lf
