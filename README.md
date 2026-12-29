@@ -139,6 +139,9 @@ Each part arrives by its own move step, with its tests and its verify steps. Lan
     finds or downloads a Bun of the pinned version and runs `scripts/init-host.ts`, where the rules are; needs
     `curl` and `unzip` for the download. `HK_DRY_RUN=1` prints the plan. The Windows mode of `init-host.ts` is
     written and tested, but Windows still goes through the `.bat`;
+  - `scripts/prerequisites.ts [--stand]` — the system packages Linux (Ubuntu 24.04) and macOS must have, in one
+    list: prints what is missing, why it is needed and the ready `apt`/`snap`/`brew` command; installs nothing.
+    Exit codes: 0 — all there, 1 — something is missing. `--stand` adds what only the test stands need;
   - `scripts/sync-appcore-launcher.ps1 -ServerDir <host server dir> [-AppCoreBin <path>]` — copies
     AppCore's `AppMain.exe` + `libwebview.dll` into the host's server dir and stamps its `AppCore.ico` into
     the exe (AppCore, `c:\projects\Games\AppCore`, is only read);

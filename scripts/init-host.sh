@@ -51,12 +51,16 @@ if [ "${HK_DRY_RUN:-}" = 1 ]; then
     say "plan: then Bun $pinned in $1/bun and bun install in $1 and its ../ui"
     exit 0
 fi
+# The same packages and command as in prerequisites.ts, which needs a Bun to run. macOS has both tools.
+missing=
 for tool in curl unzip; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        say "Setup failed: $tool is not installed. Install it with the system's package manager and run this again."
-        exit 1
-    fi
+    command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
 done
+if [ -n "$missing" ]; then
+    say "Setup failed: not installed:$missing. On Ubuntu run this, then this script again:"
+    say "  sudo apt update && sudo apt install$missing"
+    exit 1
+fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
