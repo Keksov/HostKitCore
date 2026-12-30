@@ -11,6 +11,8 @@
 //   * POST /api/admin/bun-actions/build-ui    → `bun run build` в каталоге UI хоста; ошибка — 500;
 //   * POST /api/admin/bun-actions/<route>     → расширение хоста (у MindWave — `restart-exe`);
 //   * POST /api/admin/bun-actions/restart-bun → 202 `scheduled`; заблокировано — 409 с причиной;
+//   * POST /api/admin/bun-actions/stop-server → 202 `scheduled`, уборка и выход; сервер, запущенный не `bun run app`
+//     (нет `HK_STOP_ON_EXIT=1`), отвечает 409 и работает дальше (план linux-macos, LMX-D3);
 //   * иное действие — 404 «API route not found», иной метод — 405.
 //
 // Что изменилось против переноса:
@@ -27,6 +29,7 @@
 import { spawn } from "node:child_process"
 import { join } from "node:path"
 
+import { readHostEnv } from "./host-env"
 import { errorResponse, jsonResponse, parseJsonBody } from "./http"
 import { isBunWatchMode, isDevWatcherChild } from "./watch-mode"
 
@@ -75,6 +78,7 @@ export interface AdminBunActionsDeps {
   /** Породить отсоединённый перезапуск (без выхода — выход планирует сама ручка). */
   readonly spawnDetachedRestart?: (aCwd: string, aEntry: string) => void
   readonly getBlockedReason?: () => string | null
+  readonly getStopBlockedReason?: () => string | null
   readonly isWatchMode?: () => boolean
   readonly schedule?: (aCallback: () => void, aDelayMs: number) => void
 }
@@ -149,6 +153,13 @@ const getRestartBunBlockedReason = (): string | null => {
     : null
 }
 
+/** Ставит тот, кто запустил сервер ради одной страницы: `scripts/run-app.ts`. */
+export const STOP_ON_EXIT_ENV = "HK_STOP_ON_EXIT"
+
+/** Сервер под AppCore или под наблюдателем нужен не только вкладке, в которой нажали «Выход». */
+const getStopServerBlockedReason = (): string | null =>
+  readHostEnv(STOP_ON_EXIT_ENV) === "1" ? null : `The server was not started by "bun run app" (${STOP_ON_EXIT_ENV} is not set), so it keeps running`
+
 /** Отсоединённый перезапуск: `<bun> run <entry>` в `aCwd`, как только выйдет этот процесс. */
 const spawnDetachedServerRestart = (aCwd: string, aEntry: string): void => {
   const child = spawn(process.execPath, [join(import.meta.dir, "restart-after-exit.ts"), String(process.pid), aEntry], {
@@ -160,7 +171,7 @@ const spawnDetachedServerRestart = (aCwd: string, aEntry: string): void => {
   child.unref()
 }
 
-const RESERVED_ROUTES = new Set(["build-ui", "restart-bun"])
+const RESERVED_ROUTES = new Set(["build-ui", "restart-bun", "stop-server"])
 const RESERVED_BODY_KEYS = new Set(["buildUi", "restartBun"])
 
 export const createAdminBunActions = (aConfig: AdminBunActionsConfig, aDeps: AdminBunActionsDeps): AdminBunActions => {
@@ -178,6 +189,7 @@ export const createAdminBunActions = (aConfig: AdminBunActionsConfig, aDeps: Adm
   const runCommand = aDeps.runBunCommand ?? runBunCommand
   const spawnRestart = aDeps.spawnDetachedRestart ?? spawnDetachedServerRestart
   const blockedReason = aDeps.getBlockedReason ?? getRestartBunBlockedReason
+  const stopBlockedReason = aDeps.getStopBlockedReason ?? getStopServerBlockedReason
   const watchMode = aDeps.isWatchMode ?? (() => isBunWatchMode() || isDevWatcherChild())
   const schedule = aDeps.schedule ?? ((aCallback: () => void, aDelayMs: number) => {
     setTimeout(aCallback, aDelayMs)
@@ -324,6 +336,19 @@ export const createAdminBunActions = (aConfig: AdminBunActionsConfig, aDeps: Adm
           const message = error instanceof Error ? error.message : "Bun restart failed"
           return errorResponse(409, message)
         }
+      }
+
+      if (segments[3] === "stop-server") {
+        const reason = stopBlockedReason()
+        if (reason !== null) {
+          return errorResponse(409, reason)
+        }
+
+        // Ответ уходит раньше, чем закрывается сокет.
+        schedule(() => {
+          aDeps.exitAfterDispose(0)
+        }, 50)
+        return jsonResponse({ action: "stop_server", status: "scheduled" }, 202)
       }
 
       return errorResponse(404, "API route not found")

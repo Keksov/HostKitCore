@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { createAdminBunActions, type AdminBunActionExtension, type AdminBunActionsDeps } from "./admin"
+import { createAdminBunActions, STOP_ON_EXIT_ENV, type AdminBunActionExtension, type AdminBunActionsDeps } from "./admin"
 import { DEV_WATCHER_ENV } from "./watch-mode"
 
 const URL_BASE = "http://127.0.0.1:3391"
@@ -110,6 +110,29 @@ describe("admin.ts — маршруты", () => {
       json: { action: "restart_bun", status: "scheduled" },
     })
     expect(events).toEqual(["restart server.ts @ C:/host/server", "schedule 50ms", "exit(0)"])
+  })
+
+  test("stop-server: 202 и выход через цепочку; сервер, запущенный не ради страницы, — 409 и работает (LMX-D3)", async () => {
+    const allowed = harness({ getStopBlockedReason: () => null })
+    expect(await body(await createAdminBunActions(config(), allowed.deps).handleRequest(request("/api/admin/bun-actions/stop-server", "POST")))).toEqual({
+      status: 202,
+      json: { action: "stop_server", status: "scheduled" },
+    })
+    expect(allowed.events).toEqual(["schedule 50ms", "exit(0)"])
+
+    // Настоящий признак: переменная, которую ставит scripts/run-app.ts.
+    const saved = process.env[STOP_ON_EXIT_ENV]
+    try {
+      delete process.env[STOP_ON_EXIT_ENV]
+      const refused = harness()
+      expect((await createAdminBunActions(config(), refused.deps).handleRequest(request("/api/admin/bun-actions/stop-server", "POST")))?.status).toBe(409)
+      expect(refused.events).toEqual([])
+      process.env[STOP_ON_EXIT_ENV] = "1"
+      expect((await createAdminBunActions(config(), refused.deps).handleRequest(request("/api/admin/bun-actions/stop-server", "POST")))?.status).toBe(202)
+    } finally {
+      if (saved === undefined) delete process.env[STOP_ON_EXIT_ENV]
+      else process.env[STOP_ON_EXIT_ENV] = saved
+    }
   })
 
   test("build-ui: bun run build в каталоге UI хоста; провал — 500 с выводом или с кодом", async () => {

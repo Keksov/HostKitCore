@@ -9,7 +9,7 @@ export interface AdminBunActionStatusResponse {
   readonly isWatchMode: boolean
 }
 
-export type AdminBunActionName = 'build_ui' | 'restart_bun'
+export type AdminBunActionName = 'build_ui' | 'restart_bun' | 'stop_server'
 export type AdminBunActionState = 'completed' | 'scheduled'
 
 /** Ответ ручки действия; хост, добавивший своё действие, называет его имя (`'restart_exe'` у MindWave). */
@@ -66,6 +66,13 @@ export const adminApi = {
 
   buildUi(): Promise<AdminBunActionResponse> {
     return requestJson<AdminBunActionResponse>('/api/admin/bun-actions/build-ui', {
+      method: 'POST',
+    })
+  },
+
+  /** Отказ (409) — сервер запущен не `bun run app` и продолжает работать. */
+  stopServer(): Promise<AdminBunActionResponse> {
+    return requestJson<AdminBunActionResponse>('/api/admin/bun-actions/stop-server', {
       method: 'POST',
     })
   },

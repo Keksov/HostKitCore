@@ -1,5 +1,6 @@
 <template>
-  <q-layout :view="view">
+  <shell-exit-screen v-if="browserExit !== null" />
+  <q-layout v-else :view="view">
     <slot name="header" />
 
     <q-page-container>
@@ -21,10 +22,14 @@
 // внутри диалога — см. `ShellBunActionsDialog.vue`). Свои действия хост добавляет пропом
 // `bunActionExtensions`.
 //
+// После «Выхода» в браузере (LMX-D3) макета нет вовсе: снятая страница не держит ни горячих клавиш, ни плашек.
+//
 // `router-view` здесь без `<keep-alive>`: страницы вкладок пересоздаются при каждом заходе (так было
 // и в MainLayout MindWave до переезда).
+import { browserExit } from './browser-exit'
 import type { BunActionExtension } from './bun-actions'
 import ShellBunActionsDialog from './ShellBunActionsDialog.vue'
+import ShellExitScreen from './ShellExitScreen.vue'
 
 withDefaults(defineProps<{
   /** Раскладка `q-layout` (проп `view` Quasar). */

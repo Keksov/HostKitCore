@@ -24,6 +24,9 @@
     "bunActionsFailed": "Failed to run selected actions.",
     "okAction": "OK",
     "closeAction": "Close",
+    "exitTitle": "Your work is saved",
+    "exitServerStopped": "The program has stopped. You can close this tab.",
+    "exitServerRuns": "You can close this tab. The server keeps running.",
     "connectionLost": "Connection to server lost"
   },
   "language": {

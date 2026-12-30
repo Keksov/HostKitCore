@@ -104,6 +104,7 @@ import {
   type BunActionExtension,
   type BunActionKey,
 } from './bun-actions'
+import { browserExit } from './browser-exit'
 import { useConnectionLostNotify } from './connection-lost-notify'
 
 const props = withDefaults(defineProps<{
@@ -443,7 +444,7 @@ watch(() => wsService.connectionState.value, (state, prevState) => {
     return
   }
 
-  if (prevState === 'connected' && state === 'disconnected' && bunActionReload.phase === 'idle') {
+  if (prevState === 'connected' && state === 'disconnected' && bunActionReload.phase === 'idle' && browserExit.value === null) {
     showConnectionLostNotify()
   }
 
