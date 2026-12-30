@@ -36,13 +36,13 @@
 // Дерево остаётся прежней формы: `cmd` → `bun run dev` → наблюдатель → сервер → движок/воркер;
 // AppCore (`killRegisteredPorts`) поднимается от слушателя порта к `cmd.exe` и гасит всё дерево.
 
-import { spawn } from "node:child_process"
 import { readdirSync, statSync, watch, type Dirent, type FSWatcher } from "node:fs"
 import { connect } from "node:net"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 
 import { pathKey, scanImportGraph } from "./import-graph"
 import { resolveServerPort } from "./port"
+import { killProcessTree, killProcessTreeSync } from "./process-tree"
 import { DEV_WATCHER_ENV } from "./watch-mode"
 
 // --- что отслеживается ---------------------------------------------------------------------------
@@ -382,24 +382,6 @@ export const waitPortFree = async (aPort: number, aTimeoutMs: number, aPollMs = 
   }
 }
 
-/** Жёстко добить дерево процесса по PID (Windows — `taskkill /T /F`; иначе — SIGKILL самому процессу). */
-export const killProcessTree = (aPid: number): Promise<void> => {
-  if (process.platform !== "win32") {
-    try {
-      process.kill(aPid, "SIGKILL")
-    } catch {
-      // уже вышел
-    }
-    return Promise.resolve()
-  }
-
-  return new Promise((aResolve) => {
-    const killer = spawn("taskkill", ["/PID", String(aPid), "/T", "/F"], { stdio: "ignore", windowsHide: true })
-    killer.once("error", () => aResolve())
-    killer.once("close", () => aResolve())
-  })
-}
-
 /** Подписка на файловую систему по плану: каждый каталог плана — без рекурсии (см. шапку файла). */
 export const subscribeFs = (aLog: (aLine: string) => void) => (aPlan: WatchPlan, aOnEvent: (aPath: string) => void): (() => void) => {
   const watchers: FSWatcher[] = []
@@ -531,9 +513,7 @@ const runCli = (): void => {
   // Наблюдатель упал или вышел мимо `shutdown` — ребёнок не должен пережить его сиротой.
   process.on("exit", () => {
     const { childPid, childAlive } = watcher.state()
-    if (childAlive && childPid !== null && process.platform === "win32") {
-      Bun.spawnSync(["taskkill", "/PID", String(childPid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" })
-    }
+    if (childAlive && childPid !== null) killProcessTreeSync(childPid)
   })
 
   log(`[dev-watch] watching ${relative(cwd, entryPath) || options.entry}` + (port === null ? "" : ` (port ${port})`))
