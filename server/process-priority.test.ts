@@ -21,12 +21,13 @@ describe("LRL2.2 (LRL-D9): класс процесса сервера хоста
     expect(HOST_SERVER_PRIORITY).toBe(constants.priority.PRIORITY_ABOVE_NORMAL)
     const calls: Array<[number, number]> = []
     const lines: string[] = []
-    expect(raiseServerPriority({ setPriority: (aPid, aPriority) => calls.push([aPid, aPriority]), log: (aLine) => lines.push(aLine) })).toBe(true)
+    expect(raiseServerPriority({ platform: "win32", setPriority: (aPid, aPriority) => calls.push([aPid, aPriority]), log: (aLine) => lines.push(aLine) })).toBe(true)
     expect(calls).toEqual([[0, constants.priority.PRIORITY_ABOVE_NORMAL]])
     expect(lines).toEqual(["[host] приоритет процесса сервера: выше обычного (LRL-D9)"])
 
     const refused: string[] = []
     const ok = raiseServerPriority({
+      platform: "win32",
       setPriority: () => {
         throw new Error("EACCES")
       },
@@ -36,7 +37,15 @@ describe("LRL2.2 (LRL-D9): класс процесса сервера хоста
     expect(refused).toEqual(["[host] приоритет процесса сервера не поднят — остаётся обычным: EACCES"])
   })
 
-  test("настоящая ОС: startHostServer поднимает свой процесс до −7, а порождённый им процесс рождается обычным (0)", async () => {
+  test("Linux и macOS: приоритет не трогается — там его унаследовали бы рендеры", () => {
+    for (const platform of ["linux", "darwin"] as const) {
+      const calls: unknown[] = []
+      expect(raiseServerPriority({ platform, setPriority: () => calls.push(1), log: (aLine) => calls.push(aLine) })).toBe(false)
+      expect(calls).toEqual([])
+    }
+  })
+
+  test("настоящая ОС: startHostServer под Windows поднимает свой процесс до −7, а порождённый им — как был до подъёма", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hk-lrl22-"))
     try {
       const startUrl = Bun.pathToFileURL(join(import.meta.dir, "start.ts")).href
@@ -59,12 +68,11 @@ describe("LRL2.2 (LRL-D9): класс процесса сервера хоста
       const line = out.split(/\r?\n/u).find((aLine) => aLine.startsWith("LRL22 "))
       if (line === undefined) throw new Error(`процесс сервера не отчитался:\n${out}\n${err}`)
       const seen = JSON.parse(line.slice("LRL22 ".length)) as { before: number; server: number; child: number }
-      expect(out).toContain("[host] приоритет процесса сервера: выше обычного (LRL-D9)")
-      expect(seen).toEqual({
-        before: constants.priority.PRIORITY_NORMAL,
-        server: constants.priority.PRIORITY_ABOVE_NORMAL,
-        child: constants.priority.PRIORITY_NORMAL,
-      })
+      const windows = process.platform === "win32"
+      expect(out.includes("приоритет процесса сервера")).toBe(windows)
+      // Вне Windows набор может идти под nice: важно, что сервер и ребёнок остались с тем, с чем начали.
+      const before = windows ? constants.priority.PRIORITY_NORMAL : seen.before
+      expect(seen).toEqual({ before, server: windows ? constants.priority.PRIORITY_ABOVE_NORMAL : before, child: before })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

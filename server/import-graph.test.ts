@@ -3,6 +3,7 @@
 // если разбор разойдётся с тем, что Bun на самом деле грузит, наблюдатель молча перестанет видеть
 // правку — а это ровно та болезнь `bun --watch`, ради которой он заведён (GCY1.1).
 
+import { realpathSync } from "node:fs"
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -112,7 +113,7 @@ describe("import-graph.ts: имена через paths tsconfig (GCY4.1)", () =>
   let root = ""
 
   beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), "hostkit-graph-paths-"))
+    root = realpathSync(await mkdtemp(join(tmpdir(), "hostkit-graph-paths-"))) // macOS: /var — ссылка, Bun отвечает настоящим путём
     const files: Record<string, string> = {
       // Пустой node_modules над деревом: без него Bun на голом имени пошёл бы автоустанавливать пакет.
       "ws/node_modules/.keep": "",

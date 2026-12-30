@@ -12,6 +12,9 @@
 // `Bun.spawn`, `node:child_process` и `cmd` — 0 (NORMAL). Значит рендеры (их уровни ставит пропуск, ET4.3), живой движок
 // (`--server`) и воркер спектра остаются обычными без единой строки кода; замок — `process-priority.test.ts`.
 //
+// Только Windows (план linux-macos, LMX7.3). В Linux и macOS приоритет процесса дети НАСЛЕДУЮТ: там повышение досталось
+// бы и рендерам, а без прав администратора ОС его и не даёт (EACCES на ВМ и на маке).
+//
 // Отказ ОС (политика, права) сервер не роняет: строка в вывод, сервер работает обычным классом, как до LRL2.2.
 
 import { constants, setPriority as osSetPriority } from "node:os"
@@ -23,10 +26,12 @@ export interface RaiseServerPriorityDeps {
   /** `os.setPriority`; PID 0 — текущий процесс. */
   readonly setPriority?: (aPid: number, aPriority: number) => void
   readonly log?: (aLine: string) => void
+  readonly platform?: NodeJS.Platform
 }
 
-/** Поднять текущий процесс до «выше обычного». `true` — поднят; `false` — ОС отказала (строка в вывод). */
+/** Поднять текущий процесс до «выше обычного». `true` — поднят; `false` — не Windows либо ОС отказала (строка в вывод). */
 export const raiseServerPriority = (aDeps: RaiseServerPriorityDeps = {}): boolean => {
+  if ((aDeps.platform ?? process.platform) !== "win32") return false
   const setPriority = aDeps.setPriority ?? osSetPriority
   const log = aDeps.log ?? ((aLine: string) => console.log(aLine))
   try {
