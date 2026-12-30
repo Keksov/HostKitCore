@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { bootstrap, bootstrapPlan, describeStep, parseHosts, parseRepos, type BootstrapStep } from "./bootstrap.ts"
+import { bootstrap, bootstrapPlan, describeStep, parseHosts, parseRepos, parseWindowsArgs, type BootstrapStep } from "./bootstrap.ts"
 
 const WORKSPACE = resolve(import.meta.dir, "..", "..")
 const read = (aName: string): string => readFileSync(join(WORKSPACE, aName), "utf8")
@@ -55,6 +55,29 @@ describe("бутстрап: план на настоящих workspace-repos.txt
     for (const line of dirs(plan("linux-x86_64"))) expect([line, existsSync(join(WORKSPACE, line.split(" ")[1]!, "package.json"))]).toEqual([line, true])
     expect(plan("win64").filter((aStep) => aStep.kind === "host")).toHaveLength(2)
   })
+
+  // LMX8.1: порядок и коды — прежнего win_x64-bootstrap.bat.
+  test("Windows: стадии и коды, каждый .bat и .ps1 плана есть на диске", () => {
+    const steps = plan("win64")
+    expect(steps.map((aStep) => `${aStep.exitCode} ${aStep.stage}`)).toEqual([
+      "4 FPC toolchain", "9 SimpleBLE", "5 MindWave runtime", "0 NeuroSky sources", "6 host mindwave", "6 host gnauralcity", "11 GnauralCore", "11 GnauralCore",
+      "12 HostKitCore", "14 uitest", "0 AppCore launcher of mindwave", "0 AppCore launcher of gnauralcity", "0 spectrum worker", "7 BodyMonitorCore", "8 sound engine",
+    ])
+    for (const step of steps) if (step.kind === "script") expect([step.script, existsSync(join(WORKSPACE, step.script))]).toEqual([step.script, true])
+    // Код 0 — только у того, что не роняет бутстрап: такой стадии нужно сказать, что делать руками.
+    expect(steps.filter((aStep) => aStep.exitCode === 0).every((aStep) => aStep.kind === "script" && aStep.followUp !== undefined)).toBe(true)
+  })
+
+  test("Windows: воркер не собран — раскладывать нечего; --skip-build убирает сборки, --fpc-source и --fpc-any меняют источник FPC", () => {
+    const stages = (aArgs: readonly string[], aIsPresent: (aPath: string) => boolean = () => true) =>
+      bootstrapPlan("win64", repos, aIsPresent, hosts, parseWindowsArgs(aArgs)!)
+    expect(stages([], (aPath) => !aPath.endsWith(".exe")).some((aStep) => aStep.stage === "spectrum worker")).toBe(false)
+    expect(stages(["--skip-build"]).at(-1)?.stage).toBe("spectrum worker")
+    const fpc = (aArg: string) => stages([aArg]).find((aStep) => aStep.stage === "FPC toolchain")
+    expect(fpc("--fpc-source")).toMatchObject({ script: "VendorsCore/fpc/scripts/win_x64/fpc_main_build.bat" })
+    expect(fpc("--fpc-any")).toMatchObject({ script: "VendorsCore/fpc/scripts/win_x64/fpc_release_setup.bat", fallback: "VendorsCore/fpc/scripts/win_x64/fpc_main_build.bat" })
+    expect([parseWindowsArgs(["--fpc-any", "--fpc-source"]), parseWindowsArgs(["--all"])]).toEqual([null, null])
+  })
 })
 
 describe("бутстрап: отказы", () => {
@@ -69,9 +92,9 @@ describe("бутстрап: отказы", () => {
     ])
   })
 
-  test("лишний аргумент — код 1; под Windows — отсылка к .bat и код 2", () => {
-    expect(bootstrap(["--skip-build"], WORKSPACE, true)).toBe(1)
-    if (process.platform === "win32") expect(bootstrap([], WORKSPACE, true)).toBe(2)
+  test("неизвестный аргумент — код 1; ключи Windows есть только под Windows", () => {
+    expect(bootstrap(["--all"], WORKSPACE, true)).toBe(1)
+    expect(bootstrap(["--skip-build"], WORKSPACE, true)).toBe(process.platform === "win32" ? 0 : 1)
   })
 })
 
