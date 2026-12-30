@@ -49,6 +49,7 @@ import {
   type LayoutSplitNode,
   type SplitChildSize,
 } from './layout-model'
+import { holdsModifier } from '../app/client-modifier'
 import { usePanelLayout } from './use-panel-layout'
 
 const props = defineProps<{
@@ -192,7 +193,7 @@ const onSplitterPointerDown = (event: PointerEvent, pos: number): void => {
       SPLITTER_EXTENT_PX * (children.length - 1),
   )
 
-  if (!event.ctrlKey) {
+  if (!holdsModifier(event)) {
     const beforePx = before.px
     const afterPx = after.px
     const minBefore = minExtentOf(before.node, split.axis)

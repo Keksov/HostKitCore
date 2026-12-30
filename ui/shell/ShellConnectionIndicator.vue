@@ -11,13 +11,14 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppTooltip from '@tooltip/AppTooltip.vue'
+import { holdsModifier } from '../app/client-modifier'
 import { wsService } from '../ws/ws'
 import { openBunActionsDialog } from './bun-actions'
 
 const { t } = useI18n()
 
 function handleBunStatusClick(event: MouseEvent): void {
-  if (!event.ctrlKey) {
+  if (!holdsModifier(event)) {
     return
   }
 

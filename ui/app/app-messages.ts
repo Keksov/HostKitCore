@@ -9,6 +9,7 @@ import panelEn from '../panel/locales/en.json'
 import panelRu from '../panel/locales/ru.json'
 import shellEn from '../shell/locales/en.json'
 import shellRu from '../shell/locales/ru.json'
+import { isMacClient, modifierText } from './client-modifier'
 import type { CoreModuleDescriptor, LocaleMessages, MessageTree } from './module-registry'
 
 type MutableMessageTree = Record<string, unknown>
@@ -44,6 +45,14 @@ function mergeLocaleMessages(...bundles: readonly LocaleMessages[]): LocaleMessa
   return result as LocaleMessages
 }
 
+/** LMX6.7: сочетания в подписях — по клавиатуре клиента. */
+function withClientModifier(aValue: unknown): unknown {
+  if (typeof aValue === 'string') return modifierText(aValue, true)
+  if (Array.isArray(aValue)) return aValue.map(withClientModifier)
+  if (!isMessageTree(aValue)) return aValue
+  return Object.fromEntries(Object.entries(aValue).map(([key, value]) => [key, withClientModifier(value)]))
+}
+
 /**
  * Сообщения самой оболочки, в порядке слияния: сервисы оболочки (GCY1.5 — `common.*` индикатора и
  * плашки связи, диалога «Bun-действия», кнопок OK/Закрыть; `language.*`), затем подписи каркаса
@@ -65,6 +74,8 @@ const shellMessages: readonly LocaleMessages[] = [
 export function assembleAppMessages(
   hostMessages: LocaleMessages,
   modules: readonly CoreModuleDescriptor[],
+  mac: boolean = isMacClient(),
 ): LocaleMessages {
-  return mergeLocaleMessages(hostMessages, ...shellMessages, ...modules.map((module) => module.messages))
+  const messages = mergeLocaleMessages(hostMessages, ...shellMessages, ...modules.map((module) => module.messages))
+  return mac ? withClientModifier(messages) as LocaleMessages : messages
 }
