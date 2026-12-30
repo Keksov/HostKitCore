@@ -97,6 +97,7 @@ export const bootstrapPlan = (
       .map((aRepo): BootstrapStep => ({ kind: "clone", stage: "repositories", exitCode: 3, repo: aRepo })),
     { kind: "toolchain", stage: "FPC toolchain", exitCode: 4, script: "VendorsCore/fpc/scripts/fpc-install.ts" },
     { kind: "build", stage: "sound engine", exitCode: 8, script: "GnauralCore/cli/build.ts" },
+    { kind: "build", stage: "spectrum worker", exitCode: 17, script: "SpectrumCore/scripts/build-spectrum.ts" },
     ...aHosts.filter(runsHere)
       .map((aHost): BootstrapStep => ({ kind: "host", stage: `host ${aHost.id}`, exitCode: 6, serverDir: aHost.serverDir })),
     ...COMPONENTS.map((aComponent): BootstrapStep => ({ kind: "install", ...aComponent })),

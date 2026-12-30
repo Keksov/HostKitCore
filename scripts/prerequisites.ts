@@ -33,6 +33,8 @@ const LINUX: readonly Item[] = [
   { commands: ["git"], package: "git", why: "clones the repositories" },
   { libraries: ["libportaudio.so.2"], package: "libportaudio2", why: "the engine's sound output" },
   { libraries: ["libsndfile.so.1"], package: "libsndfile1", why: "the engine's FLAC and other sound files" },
+  { libraries: ["libmpg123.so.0"], package: "libmpg123-0t64", why: "MP3 files in the spectrum worker" },
+  { libraries: ["libopusfile.so.0"], package: "libopusfile0", why: "Opus files in the spectrum worker" },
   { libraries: ["libasound.so.2"], package: "libasound2t64", why: CHROMIUM },
   { libraries: ["libatk-bridge-2.0.so.0"], package: "libatk-bridge2.0-0t64", why: CHROMIUM },
   { libraries: ["libatk-1.0.so.0"], package: "libatk1.0-0t64", why: CHROMIUM },
@@ -67,6 +69,8 @@ const MACOS: readonly Item[] = [
   { commands: ["ninja"], package: "ninja", why: "builds FFTW and avtx" },
   { libraries: ["libportaudio.2.dylib"], package: "portaudio", why: "the engine's sound output" },
   { libraries: ["libsndfile.1.dylib"], package: "libsndfile", why: "the engine's FLAC and other sound files" },
+  { libraries: ["libmpg123.0.dylib"], package: "mpg123", why: "MP3 files in the spectrum worker" },
+  { libraries: ["libopusfile.0.dylib"], package: "opusfile", why: "Opus files in the spectrum worker" },
 ]
 
 const NODE_WHY = "runs the UI tests, whose TypeScript it reads as is"

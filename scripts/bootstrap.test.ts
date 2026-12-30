@@ -29,19 +29,23 @@ describe("бутстрап: план на настоящих workspace-repos.txt
       // Движок — сразу за компилятором; код 8 — тоже от .bat.
       expect(steps[1]).toEqual({ kind: "build", stage: "sound engine", exitCode: 8, script: "GnauralCore/cli/build.ts" })
       expect(existsSync(join(WORKSPACE, "GnauralCore/cli/build.ts"))).toBe(true)
+      // Воркер спектра: без него в редакторе нет ни волны, ни спектров.
+      expect(steps[2]).toEqual({ kind: "build", stage: "spectrum worker", exitCode: 17, script: "SpectrumCore/scripts/build-spectrum.ts" })
+      expect(existsSync(join(WORKSPACE, "SpectrumCore/scripts/build-spectrum.ts"))).toBe(true)
       // Хост — до зависимостей: их ставит его Bun. Браузер — последним: ему нужен Playwright из uitest.
-      expect(steps[2]?.kind).toBe("host")
+      expect(steps[3]?.kind).toBe("host")
       expect(steps.at(-1)?.kind).toBe("browser")
     }
   })
 
   test("недостающие репо клонируются первыми, со своей веткой; присутствующие пропущены", () => {
     const steps = plan("linux-x86_64", (aRepo) => aRepo !== "SpectrumCore" && aRepo !== "BodyMonitorCore")
-    expect(steps.slice(0, 5).map(describeStep)).toEqual([
+    expect(steps.slice(0, 6).map(describeStep)).toEqual([
       "git clone --branch main https://github.com/Keksov/BodyMonitorCore.git BodyMonitorCore",
       "git clone --branch master https://github.com/Keksov/SpectrumCore.git SpectrumCore",
       "FPC toolchain: VendorsCore/fpc/scripts/fpc-install.ts",
       "sound engine: GnauralCore/cli/build.ts",
+      "spectrum worker: SpectrumCore/scripts/build-spectrum.ts",
       "host gnauralcity: init-host Gnauralcity/server",
     ])
     expect(plan("linux-x86_64").some((aStep) => aStep.kind === "clone")).toBe(false)
