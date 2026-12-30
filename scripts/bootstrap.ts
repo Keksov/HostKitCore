@@ -200,7 +200,6 @@ export const bootstrap = (aArgs: readonly string[], aWorkspaceDir: string, aDryR
     done.add(step.stage)
   }
   say(`Done: ${[...done].join(", ")}.`)
-  say("Not prepared yet on this platform: the spectrum worker (plan linux-macos).")
   return 0
 }
 
