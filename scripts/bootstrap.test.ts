@@ -57,13 +57,13 @@ describe("бутстрап: план на настоящих workspace-repos.txt
   })
 
   // LMX8.1: порядок и коды — прежнего win_x64-bootstrap.bat.
-  test("Windows: стадии и коды, каждый .bat и .ps1 плана есть на диске", () => {
+  test("Windows: стадии и коды, каждый скрипт плана есть на диске", () => {
     const steps = plan("win64")
     expect(steps.map((aStep) => `${aStep.exitCode} ${aStep.stage}`)).toEqual([
       "4 FPC toolchain", "9 SimpleBLE", "5 MindWave runtime", "0 NeuroSky sources", "6 host mindwave", "6 host gnauralcity", "11 GnauralCore", "11 GnauralCore",
       "12 HostKitCore", "14 uitest", "0 AppCore launcher of mindwave", "0 AppCore launcher of gnauralcity", "0 spectrum worker", "7 BodyMonitorCore", "8 sound engine",
     ])
-    for (const step of steps) if (step.kind === "script") expect([step.script, existsSync(join(WORKSPACE, step.script))]).toEqual([step.script, true])
+    for (const step of steps) if (step.kind === "script" || step.kind === "build") expect([step.script, existsSync(join(WORKSPACE, step.script))]).toEqual([step.script, true])
     // Код 0 — только у того, что не роняет бутстрап: такой стадии нужно сказать, что делать руками.
     expect(steps.filter((aStep) => aStep.exitCode === 0).every((aStep) => aStep.kind === "script" && aStep.followUp !== undefined)).toBe(true)
   })

@@ -131,17 +131,16 @@ Each part arrives by its own move step, with its tests and its verify steps. Lan
     also used by `ShellLanguageSelect`: changes the language and saves it under the host's key);
   - `scripts/init-host.bat <host server dir>` — the host's installation: bun.exe in its server dir, of
     the one version named in `<workspace>\bun-version` (LMX-D9): its own; else a copy of a neighbour
-    host's `<workspace>\<repo>\server\bun.exe` of that version; else that release, through VendorsCore's
-    cached download; a `bun.exe` of another version is replaced; then `bun install` in the
+    host's `<workspace>\<repo>\server\bun.exe` of that version; else that release from GitHub; a `bun.exe` of another version is replaced; then `bun install` in the
     server dir and in `..\ui`. The workspace bootstrap runs it for every host; MindWave's
     `server/init-dev.bat` is a thin wrapper;
   - `scripts/init-host.sh <host server dir>` — the same on Linux x86_64 and macOS arm64 (`server/bun`); the
-    rules are in `scripts/init-host.ts`. `HK_DRY_RUN=1` prints the plan. The Windows mode of `init-host.ts` is
-    written and tested, but Windows still goes through the `.bat`;
-  - `scripts/run-with-bun.sh <script.ts> [arguments]` — runs a script with the Bun of `<workspace>/bun-version`: one
-    a host has, else that release from GitHub in a temporary folder (needs `curl` and `unzip`). The entries of
-    Linux and macOS go through it: `init-host.sh` and the root's `bootstrap.sh`;
-  - `scripts/bootstrap.ts` — the stages of the root's `bootstrap.sh`: system packages, repositories, the hosts
+    rules are in `scripts/init-host.ts`, for Windows too. `HK_DRY_RUN=1` prints the plan;
+  - `scripts/run-with-bun.sh <script.ts> [arguments]`, `scripts\run-with-bun.bat` — runs a script with the Bun of `<workspace>/bun-version`: one
+    a host has, else that release from GitHub in a temporary folder (Linux and macOS need `curl` and `unzip`). The
+    thin entries go through it: `init-host`, the root's `bootstrap.sh` and `win_x64-bootstrap.bat`,
+    `GnauralCore\cli\build_x64.bat` and SpectrumCore's worker build (linux-macos, LMX8.3);
+  - `scripts/bootstrap.ts` — the stages of the root's `bootstrap.sh` and `win_x64-bootstrap.bat`: system packages, repositories, the hosts
     whose `platforms` in `hosts.json` name this platform, the components' dependencies, the browser of the UI
     tests. The exit code names the stage;
   - `scripts/prerequisites.ts [--stand]` — the system packages Linux (Ubuntu 24.04) and macOS must have, in one

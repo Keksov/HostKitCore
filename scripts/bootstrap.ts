@@ -2,7 +2,7 @@
 // Plan linux-macos, LMX2.4 (Linux and macOS) and LMX8.1 (Windows), LMX-D8.
 //
 //   ./bootstrap.sh                      Linux and macOS: the entry at the workspace root (it brings the Bun that runs this file)
-//   bootstrap.ts [--fpc-source | --fpc-any] [--skip-build]                        Windows; what only Windows has (the FPC
+//   win_x64-bootstrap.bat [--fpc-source | --fpc-any] [--skip-build]      Windows: the same; what only Windows has (the FPC
 //                                       archive, the headset's libraries, BodyMonitor) stays in its own .bat and .ps1
 //
 // A second run repeats nothing that is in place. HK_DRY_RUN=1 prints the plan and changes nothing.
@@ -77,7 +77,7 @@ export type BootstrapStep = StepBase & (
   | { readonly kind: "host"; readonly serverDir: string }
   | { readonly kind: "install"; readonly dir: string }
   | { readonly kind: "browser"; readonly dir: string }
-  /** Windows only: a .bat or .ps1 of a repository. With `followUp` a failure is a warning that names what to do by hand. */
+  /** Windows only: a script of a repository. With `followUp` a failure is a warning that names what to do by hand. */
   | { readonly kind: "script"; readonly script: string; readonly args?: readonly string[]; readonly fallback?: string; readonly followUp?: string }
 )
 
@@ -109,7 +109,7 @@ const SPECTRUM_WORKER = "SpectrumCore/build/win64/SpectrumCoreFftwWorkerProbe.ex
 const windowsPlan = (aHosts: readonly BootstrapHost[], aIsPresent: (aPath: string) => boolean, aOptions: WindowsOptions): readonly BootstrapStep[] => {
   const fpcDir = "VendorsCore/fpc/scripts/win_x64"
   const appCore = "HostKitCore/scripts/sync-appcore-launcher.ps1"
-  const bundle = "SpectrumCore/scripts/bundle-worker.ps1"
+  const bundle = "SpectrumCore/scripts/bundle-worker.ts"
   return [
     {
       kind: "script", stage: "FPC toolchain", exitCode: 4,
@@ -136,7 +136,7 @@ const windowsPlan = (aHosts: readonly BootstrapHost[], aIsPresent: (aPath: strin
       : []),
     ...(aOptions.skipBuild ? [] : [
       { kind: "script", stage: "BodyMonitorCore", exitCode: 7, script: "BodyMonitorCore/cli/build_x64.bat" },
-      { kind: "script", stage: "sound engine", exitCode: 8, script: "GnauralCore/cli/build_x64.bat" },
+      { kind: "build", stage: "sound engine", exitCode: 8, script: "GnauralCore/cli/build.ts" },
     ] as const),
   ]
 }
@@ -196,8 +196,8 @@ const run = (aCommand: string, aArgs: readonly string[], aCwd: string, aEnv: Rea
 const runScript = (aScript: string, aArgs: readonly string[], aWorkspaceDir: string): string | null => {
   const path = join(aWorkspaceDir, aScript)
   if (!existsSync(path)) return `${aScript} was not found`
-  const problem = aScript.endsWith(".ps1")
-    ? run("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path, ...aArgs], aWorkspaceDir)
+  const problem = aScript.endsWith(".ts") ? run(process.execPath, [path, ...aArgs], aWorkspaceDir)
+    : aScript.endsWith(".ps1") ? run("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path, ...aArgs], aWorkspaceDir)
     : run("cmd.exe", ["/d", "/c", "call", path, ...aArgs], aWorkspaceDir)
   return problem === null ? null : `${aScript}: ${problem.replace(/^.*: /u, "")}`
 }

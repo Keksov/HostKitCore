@@ -78,11 +78,14 @@ describe("init-host: платформа и сборка Bun", () => {
     for (const platform of ["win64", "macos-arm64"] as const) expect(bunAssetName(platform, false)).toBe(bunAssetName(platform, true))
   })
 
-  test("run-with-bun.sh качает те же сборки с того же адреса", () => {
+  test("run-with-bun.sh и .bat качают те же сборки с того же адреса", () => {
     const sh = readFileSync(join(import.meta.dir, "run-with-bun.sh"), "utf8")
     const assets = [...sh.matchAll(/asset=(\S+)/gu)].map((aMatch) => aMatch[1])
     expect(assets).toEqual([bunAssetName("linux-x86_64", true), bunAssetName("linux-x86_64", false), bunAssetName("macos-arm64", true)])
     expect(sh).toContain(`url="${bunReleaseUrl("$pinned", "$asset")}"`)
+    const bat = readFileSync(join(import.meta.dir, "run-with-bun.bat"), "utf8")
+    expect(bat).toContain(`set "ASSET=${bunAssetName("win64", true)}"`)
+    expect(bat).toContain(`set "URL=${bunReleaseUrl("%PINNED%", "%ASSET%")}"`)
   })
 
   test("каждый .sh репозитория — LF и 100755 в индексе", () => {
@@ -136,6 +139,31 @@ describe("init-host на временном рабочем пространст�
     expect(initHost(server, dir, false)).toBe(2)
     expect(existsSync(join(server, BUN))).toBe(false)
   })
+
+  // LMX8.3: вход под Windows. Папка с пробелом и кириллицей — в имени корня.
+  test.if(windows)("run-with-bun.bat и init-host.bat: Bun соседа, ключи и код скрипта; без Bun — только проба; отказы — код 2", () => {
+    const { dir, server } = workspace("вход bat")
+    const scripts = join(dir, "HostKitCore", "scripts")
+    mkdirSync(scripts, { recursive: true })
+    for (const name of ["run-with-bun.bat", "init-host.bat", "init-host.ts"]) copyFileSync(join(import.meta.dir, name), join(scripts, name))
+    const probe = join(dir, "проба запуска.ts")
+    writeFileSync(probe, "console.log(JSON.stringify([Bun.version, ...process.argv.slice(2)])); process.exitCode = 7\n")
+    const bat = (aName: string, ...aArgs: readonly string[]) => {
+      const run = spawnSync("cmd.exe", ["/d", "/c", "call", join(scripts, aName), ...aArgs], { cwd: dir, encoding: "utf8", env: { ...process.env, HK_DRY_RUN: "1" } })
+      return { code: run.status, out: run.stdout.trim() }
+    }
+    const absent = bat("run-with-bun.bat", probe, "a b")
+    expect([absent.code, absent.out.includes(bunReleaseUrl(Bun.version, "bun-windows-x64"))]).toEqual([0, true])
+    writeFileSync(join(server, BUN), "не программа\n")
+    expect(bat("run-with-bun.bat", probe).out).toContain("no Bun")
+    copyFileSync(process.execPath, join(server, BUN))
+    expect(bat("run-with-bun.bat", probe, "a b", "--c")).toEqual({ code: 7, out: JSON.stringify([Bun.version, "a b", "--c"]) })
+    // Косая черта в конце пути: так папку дописывает автодополнение cmd.
+    expect(bat("init-host.bat", `${server}\\`)).toMatchObject({ code: 0, out: expect.stringContaining(`bun install in ${server}`) })
+    expect([bat("run-with-bun.bat").code, bat("init-host.bat").code, bat("init-host.bat", scripts).code]).toEqual([2, 2, 2])
+    rmSync(join(dir, "bun-version"))
+    expect(bat("run-with-bun.bat", probe).code).toBe(2)
+  }, 60_000)
 
   test("bun install не удался — код 1", () => {
     const { dir, server } = workspace("установка")

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installation of a host of the workspace on Linux and macOS (plan linux-macos, LMX2.2; Windows: init-host.bat).
+# Installation of a host of the workspace on Linux and macOS (plan linux-macos, LMX2.2). Windows: init-host.bat.
 #
 #   HostKitCore/scripts/init-host.sh <host server dir>      e.g.  HostKitCore/scripts/init-host.sh Gnauralcity/server
 #

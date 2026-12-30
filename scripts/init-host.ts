@@ -1,17 +1,16 @@
 // Installation of a host of the workspace: the Bun of the PINNED version in its server dir, then `bun install` in
-// server/ and ui/. Plan linux-macos, LMX2.2 (LMX-D8, LMX-D9): the TypeScript twin of init-host.bat.
+// server/ and ui/. Plan linux-macos, LMX2.2 and LMX8.3 (LMX-D8, LMX-D9).
 //
 //   HostKitCore/scripts/init-host.sh <host server dir>       Linux, macOS: the entry (run-with-bun.sh brings a Bun)
-//   bun HostKitCore/scripts/init-host.ts <host server dir>   the same, when a Bun is at hand
-//
-// Windows goes through init-host.bat as before: the Windows mode here is written and tested, not connected.
+//   HostKitCore\scripts\init-host.bat <host server dir>      Windows: the same (run-with-bun.bat)
+//   bun HostKitCore/scripts/init-host.ts <host server dir>   when a Bun is at hand
 //
 // Where the Bun comes from, in order (the version is the one line of <workspace>/bun-version):
 //   the host's own; else a copy of a neighbour host's (<workspace>/<repo>/server/bun); else a copy of the Bun that runs
-//   this file (run-with-bun.sh has just downloaded it); else that release from GitHub. A Bun of another version is
+//   this file (run-with-bun has just downloaded it); else that release from GitHub. A Bun of another version is
 //   replaced -- by a rename, after the new one has answered its version, so a failure leaves the old one in place.
 //
-// HK_DRY_RUN=1 prints the plan and changes nothing. Exit codes, as in init-host.bat: 0; 1 -- a step failed; 2 -- wrong
+// HK_DRY_RUN=1 prints the plan and changes nothing. Exit codes: 0; 1 -- a step failed; 2 -- wrong
 // arguments, no pinned version, or a platform that is not one of the workspace's.
 import { spawnSync } from "node:child_process"
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs"
