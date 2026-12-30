@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { checkPrerequisites, describeReport, nodeIsFit, prerequisiteReport, type PrerequisiteFacts } from "./prerequisites.ts"
+import { checkPrerequisites, describeReport, missingOnWindows, nodeIsFit, prerequisiteReport, type PrerequisiteFacts } from "./prerequisites.ts"
 
 /** Система, на которой есть всё. */
 const facts = (aChange: Partial<PrerequisiteFacts> = {}): PrerequisiteFacts => ({
@@ -109,7 +109,10 @@ describe("предпосылки: macOS", () => {
   })
 })
 
-test("Windows этой проверки не касается — код 0", () => {
+test("Windows: спрашиваются только git и powershell", () => {
+  expect(missingOnWindows(() => true)).toEqual([])
+  expect(missingOnWindows((aName) => aName !== "git")).toEqual([expect.stringContaining("git is not in PATH")])
+  expect(missingOnWindows(() => false)).toHaveLength(2)
   if (process.platform === "win32") expect(checkPrerequisites(false)).toBe(0)
   expect(prerequisiteReport(facts({ platform: "win64", hasCommand: () => false, hasLibrary: () => false, nodes: [] })).missing).toEqual([])
 })

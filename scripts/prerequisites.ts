@@ -6,7 +6,7 @@
 //   bun HostKitCore/scripts/prerequisites.ts [--stand]
 //
 // --stand adds what only the test stands need. Exit codes: 0 -- all there; 1 -- something is missing; 2 -- a platform
-// that is not one of the workspace's. Windows has its own bootstrap (win_x64-bootstrap.bat) and nothing to check here.
+// that is not one of the workspace's. On Windows only git and Windows PowerShell are asked for.
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { delimiter, join } from "node:path"
@@ -248,6 +248,12 @@ const collectFacts = (aPlatform: HostPlatform, aStand: boolean): PrerequisiteFac
 }
 
 /** Prints what is missing and how to get it; the exit code of the command line. */
+/** Windows: everything else is brought by the bootstrap itself. */
+export const missingOnWindows = (aHasCommand: (aName: string) => boolean): readonly string[] => [
+  ...(aHasCommand("git") ? [] : ["git is not in PATH. Install Git for Windows (https://git-scm.com/download/win) and run the bootstrap again."]),
+  ...(aHasCommand("powershell") ? [] : ["powershell is not in PATH. It is a part of Windows: add %SystemRoot%\\System32\\WindowsPowerShell\\v1.0 to PATH."]),
+]
+
 export const checkPrerequisites = (aStand: boolean): number => {
   const say = (aText: string): void => { console.log(`[prerequisites] ${aText}`) }
   const platform = hostPlatformOf(process.platform, process.arch)
@@ -256,8 +262,9 @@ export const checkPrerequisites = (aStand: boolean): number => {
     return 2
   }
   if (platform === "win64") {
-    say("Nothing to check on Windows: win_x64-bootstrap.bat does it.")
-    return 0
+    const missing = missingOnWindows((aName) => Bun.which(aName) !== null)
+    for (const line of missing) say(line)
+    return missing.length === 0 ? 0 : 1
   }
   const report = prerequisiteReport(collectFacts(platform, aStand))
   for (const line of describeReport(report)) say(line)

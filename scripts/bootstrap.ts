@@ -282,6 +282,9 @@ export const bootstrap = (aArgs: readonly string[], aWorkspaceDir: string, aDryR
   }
   say(`Done: ${[...done].join(", ")}.`)
   for (const warning of warnings) say(`Warning, to be done by hand: ${warning}.`)
+  if (platform === "win64" && !existsSync(join(aWorkspaceDir, SPECTRUM_WORKER))) {
+    say("The spectrum worker is not built: without it the editor shows no wave and no spectra. SpectrumCore\\scripts\\build_fftw_worker_probe_x64.bat builds it and puts it into every host.")
+  }
   if (platform === "win64") say("The browser of the UI tests is not installed. Once: cd MindWaveCore\\uitest && node node_modules\\playwright\\cli.js install chromium")
   return 0
 }
