@@ -6,7 +6,7 @@
 // A second run repeats nothing that is in place. HK_DRY_RUN=1 prints the plan and changes nothing.
 // Unlike the .bat, a failed stage always gives a non-zero exit code; the codes are the .bat's where it has that stage:
 //   1 wrong arguments      2 a system package is missing, or not the workspace's platform      3 repositories
-//   13 hosts.json          6 a host        11 GnauralCore      12 HostKitCore      14 uitest
+//   4 the FPC toolchain    13 hosts.json          6 a host        11 GnauralCore      12 HostKitCore      14 uitest
 //   15 dependencies of a host of another platform              16 the browser of the UI tests
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
@@ -65,6 +65,8 @@ interface StepBase {
 }
 export type BootstrapStep = StepBase & (
   | { readonly kind: "clone"; readonly repo: RepoEntry }
+  /** The compiler of the workspace; VendorsCore's own script knows where it comes from. */
+  | { readonly kind: "toolchain"; readonly script: string }
   /** Bun into the server dir and `bun install` in server and ui: init-host.ts. */
   | { readonly kind: "host"; readonly serverDir: string }
   | { readonly kind: "install"; readonly dir: string }
@@ -90,6 +92,7 @@ export const bootstrapPlan = (
   return [
     ...aRepos.filter((aRepo) => !aIsPresent(aRepo.name))
       .map((aRepo): BootstrapStep => ({ kind: "clone", stage: "repositories", exitCode: 3, repo: aRepo })),
+    { kind: "toolchain", stage: "FPC toolchain", exitCode: 4, script: "VendorsCore/fpc/scripts/fpc-install.ts" },
     ...aHosts.filter(runsHere)
       .map((aHost): BootstrapStep => ({ kind: "host", stage: `host ${aHost.id}`, exitCode: 6, serverDir: aHost.serverDir })),
     ...COMPONENTS.map((aComponent): BootstrapStep => ({ kind: "install", ...aComponent })),
@@ -105,6 +108,7 @@ export const bootstrapPlan = (
 export const describeStep = (aStep: BootstrapStep): string => {
   switch (aStep.kind) {
     case "clone": return `git clone --branch ${aStep.repo.branch} ${aStep.repo.url} ${aStep.repo.name}`
+    case "toolchain": return `${aStep.stage}: ${aStep.script}`
     case "host": return `${aStep.stage}: init-host ${aStep.serverDir}`
     case "install": return `bun install in ${aStep.dir}`
     case "browser": return "playwright install chromium (kept in the user's cache folder, outside the workspace)"
@@ -124,6 +128,9 @@ const follow = (aStep: BootstrapStep, aWorkspaceDir: string, aBun: string): stri
   switch (aStep.kind) {
     case "clone":
       return run("git", ["clone", "--branch", aStep.repo.branch, aStep.repo.url, aStep.repo.name], aWorkspaceDir)
+    case "toolchain":
+      // With the running Bun: no host has its own yet.
+      return run(process.execPath, [aStep.script], aWorkspaceDir)
     case "host": {
       const code = initHost(join(aWorkspaceDir, aStep.serverDir), aWorkspaceDir, false)
       return code === 0 ? null : `init-host ${aStep.serverDir}: exit code ${code}`
@@ -186,7 +193,7 @@ export const bootstrap = (aArgs: readonly string[], aWorkspaceDir: string, aDryR
     done.add(step.stage)
   }
   say(`Done: ${[...done].join(", ")}.`)
-  say("Not prepared yet on this platform: the FPC toolchain, the sound engine and the spectrum worker (plan linux-macos).")
+  say("Not prepared yet on this platform: the sound engine and the spectrum worker (plan linux-macos).")
   return 0
 }
 

@@ -23,17 +23,21 @@ describe("бутстрап: план на настоящих workspace-repos.txt
       expect(dirs(steps)).toEqual([
         "11 GnauralCore/server", "11 GnauralCore/ui", "12 HostKitCore/ui", "14 MindWaveCore/uitest", "15 MindWaveCore/server", "15 MindWaveCore/ui",
       ])
+      // Компилятор — первым, как в .bat, и с его же кодом; скрипт лежит в VendorsCore.
+      expect(steps[0]).toEqual({ kind: "toolchain", stage: "FPC toolchain", exitCode: 4, script: "VendorsCore/fpc/scripts/fpc-install.ts" })
+      expect(existsSync(join(WORKSPACE, "VendorsCore/fpc/scripts/fpc-install.ts"))).toBe(true)
       // Хост — до зависимостей: их ставит его Bun. Браузер — последним: ему нужен Playwright из uitest.
-      expect(steps[0]?.kind).toBe("host")
+      expect(steps[1]?.kind).toBe("host")
       expect(steps.at(-1)?.kind).toBe("browser")
     }
   })
 
   test("недостающие репо клонируются первыми, со своей веткой; присутствующие пропущены", () => {
     const steps = plan("linux-x86_64", (aRepo) => aRepo !== "SpectrumCore" && aRepo !== "BodyMonitorCore")
-    expect(steps.slice(0, 3).map(describeStep)).toEqual([
+    expect(steps.slice(0, 4).map(describeStep)).toEqual([
       "git clone --branch main https://github.com/Keksov/BodyMonitorCore.git BodyMonitorCore",
       "git clone --branch master https://github.com/Keksov/SpectrumCore.git SpectrumCore",
+      "FPC toolchain: VendorsCore/fpc/scripts/fpc-install.ts",
       "host gnauralcity: init-host Gnauralcity/server",
     ])
     expect(plan("linux-x86_64").some((aStep) => aStep.kind === "clone")).toBe(false)
