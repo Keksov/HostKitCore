@@ -36,7 +36,7 @@ export const uiSourceDirs = (aWorkspaceDir: string, aHostRepo: string, aHostRepo
     .filter((aRepo) => aRepo === aHostRepo || !aHostRepos.includes(aRepo))
     .map((aRepo) => join(aWorkspaceDir, aRepo, "ui")),
   join(aWorkspaceDir, "SharedPasCore", "ts"),
-].filter((aDir) => existsSync(aDir) && existsSync(join(dirname(aDir), ".git")))
+].filter((aDir) => existsSync(aDir))
 
 /** null -- the build is there and up to date; otherwise why it is not. */
 export const staleBuildReason = (aIndexHtml: string, aSourceDirs: readonly string[]): string | null => {

@@ -19,9 +19,8 @@ const put = (aPath: string, aSecond: number): string => {
 }
 
 describe("bun run app", () => {
-  test("исходники страницы — свой ui и ui общих репозиториев, но не другого хоста и не папки без git", () => {
-    for (const repo of ["Host", "Other", "Kit", "SharedPasCore"]) mkdirSync(join(workspace, repo, ".git"), { recursive: true })
-    for (const dir of ["Host/ui", "Other/ui", "Kit/ui", "Stray/ui", "SharedPasCore/ts"]) mkdirSync(join(workspace, dir), { recursive: true })
+  test("исходники страницы — свой ui и ui общих репозиториев, но не другого хоста", () => {
+    for (const dir of ["Host/ui", "Other/ui", "Kit/ui", "NoUi", "SharedPasCore/ts"]) mkdirSync(join(workspace, dir), { recursive: true })
     expect([...uiSourceDirs(workspace, "Host", ["Host", "Other"])].sort()).toEqual(
       [join(workspace, "Host", "ui"), join(workspace, "Kit", "ui"), join(workspace, "SharedPasCore", "ts")])
   })
