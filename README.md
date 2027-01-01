@@ -158,3 +158,7 @@ the process starts (Bun reads the proxy once, F-0012), and `server/admin-restart
 servers on loopback. They need `bun install` in `ui/` once (vue, as in `GnauralCore/ui`). The routing is
 tested on a fake `Bun.Server`, without HTTP. The server code is type-checked in `MindWaveCore/server`'s program
 (its `tsconfig.json` includes `../../HostKitCore/server/**/*.ts`).
+
+## License
+
+GPL-3.0-or-later, see `LICENSE`; the parts of others are listed in `THIRD_PARTY.md`.
